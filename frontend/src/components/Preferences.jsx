@@ -220,15 +220,6 @@ export default function Preferences({ mode = "modal", onSuccess }) {
     fetchPreferences();
   }, [currentToken]);
 
-  useEffect(() => {
-    if (mode === "modal" && !loading && !hasExisting && !isSkipped) {
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = "unset";
-      };
-    }
-  }, [mode, loading, hasExisting, isSkipped]);
-
   const handleSave = async () => {
     setIsSaving(true);
     setError("");

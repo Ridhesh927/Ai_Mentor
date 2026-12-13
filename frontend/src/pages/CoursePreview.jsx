@@ -820,6 +820,7 @@ export default function CoursePreview() {
         >
           <div className="bg-card w-full max-w-md rounded-2xl p-6 pt-10 relative border border-border">
             <button
+              aria-label="Close enrollment"
               onClick={() => setShowEnrollPopup(false)}
               className="absolute top-3 right-4 z-20 text-black text-lg font-bold"
             >

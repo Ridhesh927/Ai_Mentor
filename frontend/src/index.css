@@ -887,13 +887,19 @@ body,
 }
 
 /* SHARED OVERLAY MOTION */
-dialog:modal {
-  overscroll-behavior: contain;
+/* Native modality blocks interaction; the dashboard has its own scroll container. */
+body:has(> dialog[data-learner-modal][open]) .app-route-scroll {
+  overflow: hidden;
 }
 
-dialog::backdrop {
-  overflow: hidden;
+dialog[data-learner-modal]::backdrop {
+  background: transparent;
+}
+
+dialog[data-learner-modal] > div {
+  overflow-y: auto;
   overscroll-behavior: contain;
+  align-items: safe center;
 }
 
 .ui-overlay-motion {

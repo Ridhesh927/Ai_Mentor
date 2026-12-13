@@ -112,6 +112,8 @@ const Header = () => {
   // Bahar click karne par dropdown band karne ka logic
   useEffect(() => {
     const handleClickOutside = (event) => {
+      // Keep the logout trigger mounted until the confirmation dialog returns focus.
+      if (event.target.closest("dialog[data-learner-modal]")) return;
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }

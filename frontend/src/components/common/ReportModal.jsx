@@ -39,6 +39,9 @@ const ReportModal = ({
       frame = requestAnimationFrame(() => setVisible(true));
     } else {
       setVisible(false);
+      setOpenDropdown(false);
+      setOpenCourseDropdown(false);
+      setOpenSubDropdown(false);
       timer = window.setTimeout(() => setShouldRender(false), 180);
     }
     return () => {
@@ -47,6 +50,7 @@ const ReportModal = ({
     };
   }, [show]);
   useEffect(() => {
+    if (!openDropdown && !openCourseDropdown && !openSubDropdown) return;
     const handleOutsideDropdownClick = (event) => {
       if (event.target.closest("[data-report-dropdown]")) return;
 
@@ -60,10 +64,37 @@ const ReportModal = ({
     return () => {
       document.removeEventListener("pointerdown", handleOutsideDropdownClick);
     };
-  }, []);
+  }, [openDropdown, openCourseDropdown, openSubDropdown]);
   const requestClose = () => {
-    setVisible(false);
-    window.setTimeout(onClose, 180);
+    // The show effect owns the exit animation and cancels it if reopened.
+    if (show) onClose();
+  };
+
+  const handleListKey = (event) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const options = Array.from(event.currentTarget.querySelectorAll('[role="option"]'));
+    if (!options.length) return;
+    event.preventDefault();
+    const index = options.indexOf(event.target);
+    if (event.key === "Home") options[0].focus();
+    else if (event.key === "End") options.at(-1).focus();
+    else {
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      options[(index + step + options.length) % options.length].focus();
+    }
+  };
+
+  const handleEscape = () => {
+    if (openDropdown) {
+      setOpenDropdown(false);
+      issueTrigger.current?.focus();
+    } else if (openCourseDropdown) {
+      setOpenCourseDropdown(false);
+      courseTrigger.current?.focus();
+    } else if (openSubDropdown) {
+      setOpenSubDropdown(false);
+      reasonTrigger.current?.focus();
+    } else requestClose();
   };
 
   const reportOptions = ["Bug / Error", "Course", "Payment Issue", "Other"];
@@ -100,7 +131,7 @@ const ReportModal = ({
   return (
     <Modal
       open={shouldRender}
-      onClose={requestClose}
+      onClose={handleEscape}
       labelledBy={titleId}
       className={`fixed inset-0 z-[200] flex items-center justify-center px-4 ui-overlay ${visible ? "is-open" : "is-closing"}`}
     >
@@ -176,6 +207,7 @@ const ReportModal = ({
                 <div
                   id={issueTypeListId}
                   role="listbox"
+                  onKeyDown={handleListKey}
                   aria-label="Issue type"
                   className="absolute z-50 mt-2 w-full overflow-hidden rounded-xl border border-border bg-card text-main shadow-xl ui-popover-surface"
                   data-report-dropdown
@@ -237,6 +269,7 @@ const ReportModal = ({
                   <div
                     id={courseListId}
                     role="listbox"
+                    onKeyDown={handleListKey}
                     aria-label="Select course"
                     className="absolute z-50 mt-2 max-h-48 w-full overflow-y-auto rounded-xl border border-border bg-card text-main shadow-xl ui-popover-surface"
                     data-report-dropdown
@@ -304,6 +337,7 @@ const ReportModal = ({
                     <div
                       id={reasonListId}
                       role="listbox"
+                      onKeyDown={handleListKey}
                       aria-label="Select reason"
                       className="absolute z-50 mt-2 w-full overflow-hidden rounded-xl border border-border bg-card text-main shadow-xl ui-popover-surface"
                       data-report-dropdown
@@ -349,7 +383,7 @@ const ReportModal = ({
 
             <div className="flex gap-3">
               <button
-                onClick={onClose}
+                onClick={requestClose}
                 className="flex-1 py-3 rounded-lg bg-gray-200 dark:bg-white/10 text-gray-800 dark:text-white hover:opacity-80 transition"
               >
                 Cancel

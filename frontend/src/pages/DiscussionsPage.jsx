@@ -2840,6 +2840,7 @@ const DiscussionsPage = () => {
 
             <div className="px-5 py-4">
               <textarea
+                aria-label="Reason for reporting"
                 value={reportDescription}
                 onChange={(e) => setReportDescription(e.target.value)}
                 placeholder="Describe the issue (spam, harassment, inappropriate content, etc.)"

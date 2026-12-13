@@ -123,3 +123,21 @@ it("exposes security settings and announces password mismatches", async () => {
   await user.type(screen.getByLabelText("settings.security.new_password"), "x");
   expect(confirmation).not.toHaveAttribute("aria-describedby");
 });
+
+it("dismisses account deletion on Escape and clears the confirmation before reopening", async () => {
+  const user = userEvent.setup();
+  render(<Settings />);
+  const sidebar = within(await screen.findByRole("complementary"));
+  const trigger = sidebar.getByRole("button", { name: "settings.nav.delete_account" });
+  await user.click(trigger);
+  const dialog = within(screen.getByRole("dialog", { name: "Delete Account?" }));
+  await user.type(dialog.getByRole("textbox"), "DELETE");
+  expect(dialog.getByRole("button", { name: "Delete Account" })).toBeEnabled();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(trigger).toHaveFocus();
+  await user.click(trigger);
+  const reopened = within(screen.getByRole("dialog"));
+  expect(reopened.getByRole("textbox")).toHaveValue("");
+  expect(reopened.getByRole("button", { name: "Delete Account" })).toBeDisabled();
+});

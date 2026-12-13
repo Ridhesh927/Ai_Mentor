@@ -290,6 +290,11 @@ export default function Settings() {
   const [pwFocused, setPwFocused] = useState(false);
 
   /* handlers */
+  const finishAccountDeletion = () => {
+    setDeletePopup(false);
+    window.location.href = "/login";
+  };
+
   const handleDeleteAccount = async () => {
     try {
       setDeleting(true);
@@ -1653,7 +1658,7 @@ export default function Settings() {
       {deletePopup && (
         <Modal
           open
-          onClose={() => setDeletePopup(false)}
+          onClose={finishAccountDeletion}
           labelledBy="account-deleted-title"
           className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[240] animate-fadeIn p-4 ui-overlay-motion"
         >
@@ -1671,10 +1676,7 @@ export default function Settings() {
               Your account and all associated data have been permanently removed.
             </p>
             <button
-              onClick={() => {
-                setDeletePopup(false);
-                window.location.href = "/login";
-              }}
+              onClick={finishAccountDeletion}
               className="px-8 py-3 bg-gradient-to-r from-red-500 to-rose-500 text-white rounded-2xl font-semibold shadow-lg hover:scale-105 transition-all duration-300"
             >
               Ok
