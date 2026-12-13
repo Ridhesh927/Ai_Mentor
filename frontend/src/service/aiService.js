@@ -1,4 +1,3 @@
-
 import { apiFetch as fetch } from "../lib/api";
 import { getErrorMessage } from "../lib/errorHandling.js";
 import {
@@ -12,10 +11,7 @@ import {
   withDeadline,
 } from "./aiGeneration";
 
-export const getAIVideo = async (
-  payload,
-  { signal, timeoutMs = AI_REQUEST_TIMEOUT_MS } = {},
-) => {
+export const getAIVideo = async (payload, { signal, timeoutMs = AI_REQUEST_TIMEOUT_MS } = {}) => {
   try {
     return await withDeadline(
       async (requestSignal) => {
@@ -44,11 +40,9 @@ export const getAIVideo = async (
             );
           }
         } else if (typeof data?.jobId !== "string" || !data.jobId.trim()) {
-          throw new AIGenerationError(
-            "invalid_response",
-            "The AI service returned no job ID.",
-            { retryable: true },
-          );
+          throw new AIGenerationError("invalid_response", "The AI service returned no job ID.", {
+            retryable: true,
+          });
         }
 
         return data;
@@ -84,14 +78,11 @@ export const getAIVoices = async ({ language, gender } = {}) => {
   const query = params.toString();
   const token = localStorage.getItem("token");
 
-  const response = await fetch(
-    `/api/ai/voices${query ? `?${query}` : ""}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+  const response = await fetch(`/api/ai/voices${query ? `?${query}` : ""}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
     },
-  );
+  });
 
   if (!response.ok) {
     throw new Error("Failed to fetch AI voices");

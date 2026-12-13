@@ -1,4 +1,3 @@
-
 import { useEffect, useId, useMemo, useState } from "react";
 import { Check, Mic, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -11,36 +10,24 @@ const DEFAULTS = {
   speech_pitch: "+0Hz",
 };
 
-export default function AIVoiceDialog({
-  voices,
-  selectedSettings,
-  onApply,
-  onClose,
-}) {
+export default function AIVoiceDialog({ voices, selectedSettings, onApply, onClose }) {
   const { t } = useTranslation();
   const id = useId();
 
-  const [language, setLanguage] = useState(
-    selectedSettings?.language || DEFAULTS.language
-  );
-  const [voiceId, setVoiceId] = useState(
-    selectedSettings?.voice_id || DEFAULTS.voice_id
-  );
+  const [language, setLanguage] = useState(selectedSettings?.language || DEFAULTS.language);
+  const [voiceId, setVoiceId] = useState(selectedSettings?.voice_id || DEFAULTS.voice_id);
   const [speechRate, setSpeechRate] = useState(
-    selectedSettings?.speech_rate || DEFAULTS.speech_rate
+    selectedSettings?.speech_rate || DEFAULTS.speech_rate,
   );
   const [speechPitch, setSpeechPitch] = useState(
-    selectedSettings?.speech_pitch || DEFAULTS.speech_pitch
+    selectedSettings?.speech_pitch || DEFAULTS.speech_pitch,
   );
 
-  const languages = useMemo(
-    () => [...new Set(voices.map((voice) => voice.language))],
-    [voices]
-  );
+  const languages = useMemo(() => [...new Set(voices.map((voice) => voice.language))], [voices]);
 
   const filteredVoices = useMemo(
     () => voices.filter((voice) => voice.language === language),
-    [voices, language]
+    [voices, language],
   );
 
   useEffect(() => {
@@ -61,12 +48,7 @@ export default function AIVoiceDialog({
           <p>Choose the narration voice and adjust its sound.</p>
         </div>
 
-        <button
-          type="button"
-          className="lw-icon-button"
-          aria-label="Close"
-          onClick={onClose}
-        >
+        <button type="button" className="lw-icon-button" aria-label="Close" onClick={onClose}>
           <X size={18} />
         </button>
       </header>
@@ -91,9 +73,7 @@ export default function AIVoiceDialog({
           {filteredVoices.map((voice) => (
             <label
               key={voice.voice_id}
-              className={`lw-voice-row ${
-                voiceId === voice.voice_id ? "is-selected" : ""
-              }`}
+              className={`lw-voice-row ${voiceId === voice.voice_id ? "is-selected" : ""}`}
             >
               <span className="lw-icon-tile">
                 <Mic size={18} aria-hidden="true" />
@@ -151,11 +131,7 @@ export default function AIVoiceDialog({
       </div>
 
       <footer className="lw-surface-footer">
-        <button
-          type="button"
-          className="lw-button lw-button--quiet"
-          onClick={onClose}
-        >
+        <button type="button" className="lw-button lw-button--quiet" onClick={onClose}>
           Cancel
         </button>
 

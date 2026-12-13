@@ -24,8 +24,16 @@ export const generateVideoSchema = z.object({
   celebrity: z.string().trim().min(1, "Celebrity name is required"),
   voice_id: z.string().trim().min(1).max(100).optional(),
   language: z.string().trim().min(1).max(50).optional(),
-  speech_rate: z.string().trim().regex(/^[+-]100%$|^[+-][1-9]%$|^[+-][1-9][0-9]%$|^[+-]0%$/).optional(),
-  speech_pitch: z.string().trim().regex(/^[+-]100Hz$|^[+-][1-9]Hz$|^[+-][1-9][0-9]Hz$|^[+-]0Hz$/).optional(),
+  speech_rate: z
+    .string()
+    .trim()
+    .regex(/^[+-]100%$|^[+-][1-9]%$|^[+-][1-9][0-9]%$|^[+-]0%$/)
+    .optional(),
+  speech_pitch: z
+    .string()
+    .trim()
+    .regex(/^[+-]100Hz$|^[+-][1-9]Hz$|^[+-][1-9][0-9]Hz$|^[+-]0Hz$/)
+    .optional(),
 });
 
 export const generateFlashcardsSchema = z.object({
@@ -45,4 +53,20 @@ export const explainCodeSchema = z.object({
   mode: z.enum(["explain", "debug", "optimize"]),
 });
 
-export { chatSchema, chatRequestSchema } from "./chatSchema.js";
+export const chunkTextSchema = z.object({
+  text: z.string().trim().min(1, "Text is required").max(20000),
+  course: z.string().trim().min(1).max(100).optional(),
+  module: z.string().trim().min(1).max(100).optional(),
+  lesson: z.string().trim().min(1).max(100).optional(),
+  page_range: z
+    .tuple([z.number().int().positive(), z.number().int().positive()])
+    .refine(([start, end]) => start <= end, "Page range must be ordered")
+    .optional(),
+});
+
+export {
+  chatSchema,
+  chatRequestSchema,
+  optionalCourseIdSchema,
+  assistantContextQuerySchema,
+} from "./chatSchema.js";

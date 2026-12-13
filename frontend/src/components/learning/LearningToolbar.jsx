@@ -16,7 +16,6 @@ export default function LearningToolbar({
   onTranscriptToggle,
   transcriptRef,
   transcriptId,
-
 }) {
   const { t } = useTranslation();
   return (
@@ -39,17 +38,11 @@ export default function LearningToolbar({
           <span>{t("learning.select_ai_voiceover")}</span>
           {selectedVoice && <span className="lw-voice-badge">{selectedVoice}</span>}
         </button>
-        <button
-  type="button"
-  className="lw-button lw-button--ai"
-  onClick={onAiVoiceOpen}
->
-  <Mic size={17} aria-hidden="true" />
-  <span>AI Voice Settings</span>
-  {selectedAiVoice && (
-    <span className="lw-voice-badge">{selectedAiVoice}</span>
-  )}
-</button>
+        <button type="button" className="lw-button lw-button--ai" onClick={onAiVoiceOpen}>
+          <Mic size={17} aria-hidden="true" />
+          <span>AI Voice Settings</span>
+          {selectedAiVoice && <span className="lw-voice-badge">{selectedAiVoice}</span>}
+        </button>
         <TranscriptToggle
           buttonRef={transcriptRef}
           isOpen={transcriptOpen}

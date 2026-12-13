@@ -40,8 +40,7 @@ const voiceColumns = {
   },
 };
 
-const getIndexFields = (index) =>
-  index.fields.map((field) => field.attribute || field.name);
+const getIndexFields = (index) => index.fields.map((field) => field.attribute || field.name);
 
 const hasExactUniqueIndex = (indexes, fields) =>
   indexes.some((index) => {
@@ -50,8 +49,7 @@ const hasExactUniqueIndex = (indexes, fields) =>
     const indexFields = getIndexFields(index);
 
     return (
-      indexFields.length === fields.length &&
-      fields.every((field) => indexFields.includes(field))
+      indexFields.length === fields.length && fields.every((field) => indexFields.includes(field))
     );
   });
 
@@ -92,9 +90,7 @@ module.exports = {
       (index) =>
         index.unique &&
         getIndexFields(index).length === OLD_INDEX_FIELDS.length &&
-        OLD_INDEX_FIELDS.every((field) =>
-          getIndexFields(index).includes(field),
-        ),
+        OLD_INDEX_FIELDS.every((field) => getIndexFields(index).includes(field)),
     );
 
     if (oldIndex) {
@@ -150,11 +146,7 @@ module.exports = {
 
     for (const columnName of Object.keys(voiceColumns)) {
       const ownershipKey = `${TABLE_NAME}.${columnName}`;
-      const ownsColumn = await queryInterface.hasOwnership(
-        MIGRATION_NAME,
-        "column",
-        ownershipKey,
-      );
+      const ownsColumn = await queryInterface.hasOwnership(MIGRATION_NAME, "column", ownershipKey);
 
       if (ownsColumn) {
         const columns = await queryInterface.describeTable(TABLE_NAME);
@@ -163,11 +155,7 @@ module.exports = {
           await queryInterface.removeColumn(TABLE_NAME, columnName);
         }
 
-        await queryInterface.clearOwnership(
-          MIGRATION_NAME,
-          "column",
-          ownershipKey,
-        );
+        await queryInterface.clearOwnership(MIGRATION_NAME, "column", ownershipKey);
       }
     }
 
