@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import LoadingSpinner from "./LoadingSpinner";
 import Modal from "./Modal";
@@ -18,6 +18,9 @@ const ReportModal = ({
   setSelectedCourse,
   loading,
 }) => {
+  const issueTrigger = useRef(null);
+  const courseTrigger = useRef(null);
+  const reasonTrigger = useRef(null);
   const [openDropdown, setOpenDropdown] = useState(false);
   const [openCourseDropdown, setOpenCourseDropdown] = useState(false);
   const [openSubDropdown, setOpenSubDropdown] = useState(false);
@@ -140,12 +143,18 @@ const ReportModal = ({
             </div>
 
             <div className="relative mb-5">
-              <label className="text-xs font-medium text-gray-500 uppercase mb-2 block">
+              <label
+                htmlFor="report-issue-type"
+                className="text-xs font-medium text-gray-500 uppercase mb-2 block"
+              >
                 Issue Type
               </label>
 
               <button
                 type="button"
+                id="report-issue-type"
+                ref={issueTrigger}
+                aria-describedby="report-issue-type-value"
                 onClick={() => {
                   setOpenDropdown(!openDropdown);
                   setOpenCourseDropdown(false);
@@ -154,10 +163,10 @@ const ReportModal = ({
                 data-report-dropdown
                 aria-haspopup="listbox"
                 aria-expanded={openDropdown}
-                aria-controls={issueTypeListId}
+                aria-controls={openDropdown ? issueTypeListId : undefined}
                 className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
               >
-                {reportType}
+                <span id="report-issue-type-value">{reportType}</span>
                 <ChevronDown
                   className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openDropdown ? "rotate-180" : ""}`}
                 />
@@ -179,11 +188,12 @@ const ReportModal = ({
                       aria-selected={reportType === option}
                       onClick={() => {
                         setReportType(option);
+                        issueTrigger.current?.focus();
                         setSelectedCourse("");
                         setSubType("");
                         setOpenDropdown(false);
                       }}
-                      className="block w-full cursor-pointer px-4 py-2.5 text-left text-sm text-main transition-colors hover:bg-canvas-alt"
+                      className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                     >
                       {option}
                     </button>
@@ -194,12 +204,18 @@ const ReportModal = ({
 
             {reportType === "Course" && (
               <div className="relative mb-5">
-                <label className="text-xs font-medium text-gray-500 uppercase mb-2 block">
+                <label
+                  htmlFor="report-course"
+                  className="text-xs font-medium text-gray-500 uppercase mb-2 block"
+                >
                   Select Course
                 </label>
 
                 <button
                   type="button"
+                  id="report-course"
+                  ref={courseTrigger}
+                  aria-describedby="report-course-value"
                   onClick={() => {
                     setOpenCourseDropdown(!openCourseDropdown);
                     setOpenDropdown(false);
@@ -208,10 +224,10 @@ const ReportModal = ({
                   data-report-dropdown
                   aria-haspopup="listbox"
                   aria-expanded={openCourseDropdown}
-                  aria-controls={courseListId}
+                  aria-controls={openCourseDropdown ? courseListId : undefined}
                   className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
                 >
-                  {selectedCourse || "Select your course"}
+                  <span id="report-course-value">{selectedCourse || "Select your course"}</span>
                   <ChevronDown
                     className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openCourseDropdown ? "rotate-180" : ""}`}
                   />
@@ -236,10 +252,11 @@ const ReportModal = ({
                           aria-selected={selectedCourse === course.title}
                           onClick={() => {
                             setSelectedCourse(course.title);
+                            courseTrigger.current?.focus();
                             setSubType("");
                             setOpenCourseDropdown(false);
                           }}
-                          className="block w-full cursor-pointer px-4 py-2.5 text-left text-sm text-main transition-colors hover:bg-canvas-alt"
+                          className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                         >
                           {course.title}
                         </button>
@@ -254,12 +271,18 @@ const ReportModal = ({
               reportType !== "Other" &&
               (reportType !== "Course" || selectedCourse) && (
                 <div className="relative mb-5">
-                  <label className="text-xs font-medium text-gray-500 uppercase mb-2 block">
+                  <label
+                    htmlFor="report-reason"
+                    className="text-xs font-medium text-gray-500 uppercase mb-2 block"
+                  >
                     Select Reason
                   </label>
 
                   <button
                     type="button"
+                    id="report-reason"
+                    ref={reasonTrigger}
+                    aria-describedby="report-reason-value"
                     onClick={() => {
                       setOpenSubDropdown(!openSubDropdown);
                       setOpenDropdown(false);
@@ -268,10 +291,10 @@ const ReportModal = ({
                     data-report-dropdown
                     aria-haspopup="listbox"
                     aria-expanded={openSubDropdown}
-                    aria-controls={reasonListId}
+                    aria-controls={openSubDropdown ? reasonListId : undefined}
                     className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
                   >
-                    {subType || "Select reason"}
+                    <span id="report-reason-value">{subType || "Select reason"}</span>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openSubDropdown ? "rotate-180" : ""}`}
                     />
@@ -293,9 +316,10 @@ const ReportModal = ({
                           aria-selected={subType === item}
                           onClick={() => {
                             setSubType(item);
+                            reasonTrigger.current?.focus();
                             setOpenSubDropdown(false);
                           }}
-                          className="block w-full cursor-pointer px-4 py-2.5 text-left text-sm text-main transition-colors hover:bg-canvas-alt"
+                          className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                         >
                           {item}
                         </button>
@@ -306,11 +330,15 @@ const ReportModal = ({
               )}
 
             <div className="mb-6">
-              <label className="text-xs font-medium text-gray-500 uppercase mb-2 block">
+              <label
+                htmlFor="report-modal-description"
+                className="text-xs font-medium text-gray-500 uppercase mb-2 block"
+              >
                 Description
               </label>
 
               <textarea
+                id="report-modal-description"
                 value={reportText}
                 onChange={(e) => setReportText(e.target.value)}
                 rows={4}

@@ -1,40 +1,11 @@
 import React, { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Modal from "../components/common/Modal";
 import ReportModal from "../components/common/ReportModal";
 
-const dialogPrototype = HTMLDialogElement.prototype;
-const originalShowModal = Object.getOwnPropertyDescriptor(dialogPrototype, "showModal");
-const originalClose = Object.getOwnPropertyDescriptor(dialogPrototype, "close");
-beforeEach(() => {
-  Object.defineProperty(dialogPrototype, "showModal", {
-    configurable: true,
-    value() {
-      this.setAttribute("open", "");
-    },
-  });
-  Object.defineProperty(dialogPrototype, "close", {
-    configurable: true,
-    value() {
-      this.removeAttribute("open");
-    },
-  });
-});
-
-afterEach(() => {
-  cleanup();
-  if (originalShowModal) {
-    Object.defineProperty(dialogPrototype, "showModal", originalShowModal);
-  } else {
-    delete dialogPrototype.showModal;
-  }
-  if (originalClose) {
-    Object.defineProperty(dialogPrototype, "close", originalClose);
-  } else {
-    delete dialogPrototype.close;
-  }
-});
+import "../test/mockDialog";
+afterEach(cleanup);
 
 function ModalHarness() {
   const [open, setOpen] = useState(false);
@@ -93,7 +64,7 @@ describe("Modal", () => {
     );
 
     const issueTypeButton = screen.getByRole("button", {
-      name: /select issue type/i,
+      name: /issue type/i,
     });
     expect(issueTypeButton.getAttribute("aria-haspopup")).toBe("listbox");
     expect(issueTypeButton.getAttribute("aria-expanded")).toBe("false");
