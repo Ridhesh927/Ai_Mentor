@@ -213,7 +213,8 @@ def test_successful_generation_reaches_ready_status(
         api, "get_celebrity_video", lambda _celebrity: str(source_video)
     )
 
-    async def fake_ffmpeg(command):
+    async def fake_ffmpeg(command, *, output_path):
+        assert output_path == command[-1]
         Path(command[-1]).write_bytes(b"test video")
         return 0, ""
 
