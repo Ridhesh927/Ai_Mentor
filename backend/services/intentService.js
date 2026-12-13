@@ -1,5 +1,11 @@
+import { detectNavigation } from "./navigationService.js";
+
 export const detectIntent = (message) => {
-  const text = message.toLowerCase();
+  const text = message.trim().toLowerCase();
+  const route = detectNavigation(text);
+  if (route && !/^(?:show|show me) my (?:preferences|courses|settings)[?.!]*$/.test(text)) {
+    return { type: "navigation", route };
+  }
 
   // =========================
   // INFORMATION INTENTS FIRST
@@ -46,7 +52,7 @@ export const detectIntent = (message) => {
   }
 
   if (
-    text.includes("progress") ||
+    /^(?:(?:show|check|view) )?(?:my )?progress[?.!]*$/.test(text) ||
     text.includes("how am i doing") ||
     text.includes("completed lessons") ||
     text.includes("learning progress") ||
@@ -67,86 +73,5 @@ export const detectIntent = (message) => {
     };
   }
 
-  // =========================
-  // NAVIGATION INTENTS
-  // =========================
-
-  if (
-    text.includes("go to settings") ||
-    text.includes("open settings") ||
-    text.includes("take me to settings")
-  ) {
-    return {
-      type: "navigation",
-      route: "/settings",
-    };
-  }
-
-  if (
-    text.includes("go to preferences") ||
-    text.includes("open preferences") ||
-    text.includes("take me to preferences")
-  ) {
-    return {
-      type: "navigation",
-      route: "/settings",
-    };
-  }
-
-  if (text.includes("go to community") || text.includes("open community")) {
-    return {
-      type: "navigation",
-      route: "/discussions",
-    };
-  }
-
-  if (
-    text.includes("go to courses") ||
-    text.includes("open courses") ||
-    text.includes("browse courses")
-  ) {
-    return {
-      type: "navigation",
-      route: "/courses",
-    };
-  }
-
-  if (text.includes("watch history") || text.includes("open watch history")) {
-    return {
-      type: "navigation",
-      route: "/watchedvideos",
-    };
-  }
-
-  if (text.includes("go to dashboard") || text.includes("open dashboard")) {
-    return {
-      type: "navigation",
-      route: "/dashboard",
-    };
-  }
-
-  if (text.includes("go to analytics") || text.includes("open analytics")) {
-    return {
-      type: "navigation",
-      route: "/analytics",
-    };
-  }
-
-  if (text.includes("go to certificates") || text.includes("open certificates")) {
-    return {
-      type: "navigation",
-      route: "/certificates",
-    };
-  }
-
-  if (text.includes("go to reports") || text.includes("open reports")) {
-    return {
-      type: "navigation",
-      route: "/report",
-    };
-  }
-
-  return {
-    type: "ai",
-  };
+  return { type: "ai" };
 };

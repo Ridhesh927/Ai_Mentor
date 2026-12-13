@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 process.env.NODE_ENV = "test";
 
+const { detectNavigation } = await import("../services/navigationService.js");
 const { detectIntent } = await import("../services/intentService.js");
 const { APP_ROUTES } = await import("../services/routeMap.js");
 const { buildUserContext } = await import("../services/contextBuilder.js");
@@ -27,6 +28,15 @@ test("intent navigation routes match the application paths", () => {
   assert.equal(detectIntent("open certificates").route, "/certificates");
 });
 
+test("navigation service maps supported destinations and ignores unrelated messages", () => {
+  assert.ok(detectNavigation("show preferences"));
+  assert.ok(detectNavigation("change theme in settings"));
+  assert.ok(detectNavigation("open my profile"));
+  assert.ok(detectNavigation("browse a course"));
+  assert.ok(detectNavigation("visit community"));
+  assert.equal(detectNavigation("explain binary search"), null);
+});
+
 test("educational topics are not mistaken for navigation or preference requests", () => {
   for (const message of [
     "What programming language should I learn first?",
@@ -35,6 +45,9 @@ test("educational topics are not mistaken for navigation or preference requests"
     "Tell me about the community feature",
     "What is a profile in a web application?",
     "Explain the theme of this lesson",
+    "Explain progressive web apps",
+    "What is watch history?",
+    "How do I open settings in a mobile app?",
     "Which courses should I take to learn AI?",
   ]) {
     assert.deepEqual(detectIntent(message), { type: "ai" }, message);
@@ -46,6 +59,7 @@ test("explicit navigation requests use valid frontend routes", () => {
     type: "navigation",
     route: "/settings",
   });
+  assert.deepEqual(detectIntent("open my profile"), { type: "navigation", route: "/settings" });
   assert.deepEqual(detectIntent("go to courses"), {
     type: "navigation",
     route: "/courses",
