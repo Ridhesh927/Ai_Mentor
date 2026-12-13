@@ -162,7 +162,7 @@ const CertificatesPage = () => {
   return (
     <>
       <Helmet>
-        <title>{t("certificates.title")} | UptoSkills</title>
+        <title>{`${t("certificates.title")} | UptoSkills`}</title>
         <meta
           name="description"
           content="View your earned certificates and course completion progress on UptoSkills."
