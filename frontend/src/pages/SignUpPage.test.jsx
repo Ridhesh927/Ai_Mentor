@@ -139,14 +139,14 @@ describe("SignUpPage accessibility", () => {
   it("displays accessible validation errors for invalid signup input", async () => {
     renderSignUpPage();
 
-    const form = screen
-      .getByRole("button", {
-        name: "Sign Up",
-      })
-      .closest("form");
-
-    fireEvent.submit(form);
-
+    const user = userEvent.setup();
+    const password = screen.getByLabelText("Create a Password");
+    await user.type(password, "bad");
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(password).toHaveAccessibleDescription(/Uppercase.*not met/i);
+    await user.type(password, "Pass1!");
+    await user.click(screen.getByRole("button", { name: "Sign Up" }));
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(await screen.findByText("First name is required")).toBeInTheDocument();
 
     expect(screen.getByLabelText("First Name")).toHaveAttribute("aria-invalid", "true");
@@ -162,8 +162,32 @@ describe("SignUpPage accessibility", () => {
 
     expect(screen.getByLabelText("Choose a Username")).toHaveAttribute("aria-invalid", "true");
 
-    expect(screen.getByLabelText("Create a Password")).toHaveAttribute("aria-invalid", "true");
+    expect(password).toHaveAttribute("aria-invalid", "false");
 
     expect(screen.getByText("First name is required")).toHaveAttribute("role", "alert");
+  });
+
+  it("maps the API name error to the username and clears it when edited", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        error: { details: [{ path: "name", message: "Username is unavailable" }] },
+      }),
+    });
+    renderSignUpPage();
+    const user = userEvent.setup();
+    const username = screen.getByLabelText("Choose a Username");
+    await user.type(screen.getByLabelText("First Name"), "Alex");
+    await user.type(screen.getByLabelText("Last Name"), "Smith");
+    await user.type(screen.getByLabelText("Email Address"), "alex@example.com");
+    await user.type(username, "alex");
+    await user.type(screen.getByLabelText("Create a Password"), "Example1!");
+    await user.click(screen.getByRole("button", { name: "Sign Up" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Username is unavailable");
+    expect(username).toHaveAccessibleDescription("Username is unavailable");
+    expect(mockLogin).not.toHaveBeenCalled();
+    await user.type(username, "2");
+    expect(username).not.toHaveAttribute("aria-describedby");
   });
 });

@@ -256,11 +256,14 @@ const CompleteProfilePage = () => {
           : "Add a few more details to personalize your experience."
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form noValidate onSubmit={handleSubmit} className="space-y-3">
         {/* ─── Dynamic Field: Profile Picture ─── */}
         {showAvatarField && (
           <div className="flex flex-col items-center mb-2">
-            <label htmlFor="avatar-upload" className="relative cursor-pointer group">
+            <label
+              htmlFor="avatar-upload"
+              className="relative cursor-pointer group focus-within:ring-2"
+            >
               <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center bg-gray-100 dark:bg-slate-800 transition-all group-hover:border-[#00BEA5] group-hover:shadow-lg group-hover:shadow-teal-500/20">
                 {avatarPreview ? (
                   <img
@@ -290,18 +293,25 @@ const CompleteProfilePage = () => {
               <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-gradient-to-r from-[#2186df] to-[#02ffbb] flex items-center justify-center shadow-md border-2 border-white dark:border-[#0f172a] group-hover:scale-110 transition-transform">
                 <Camera className="w-3.5 h-3.5 text-white" />
               </div>
+              <input
+                id="avatar-upload"
+                aria-label="Upload profile photo"
+                aria-invalid={Boolean(errors.avatar)}
+                aria-describedby={errors.avatar ? "avatar-error" : undefined}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleAvatarChange}
+                className="sr-only"
+              />
             </label>
-            <input
-              id="avatar-upload"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={handleAvatarChange}
-              className="hidden"
-            />
             <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1.5">
               Click to upload photo
             </p>
-            {errors.avatar && <p className="text-[10px] text-red-500 mt-0.5">{errors.avatar}</p>}
+            {errors.avatar && (
+              <p role="alert" id="avatar-error" className="text-[10px] text-red-500 mt-0.5">
+                {errors.avatar}
+              </p>
+            )}
           </div>
         )}
 
@@ -355,7 +365,7 @@ const CompleteProfilePage = () => {
                 type={showPassword ? "text" : "password"}
                 id="complete-password"
                 autoComplete="new-password"
-                aria-invalid={Boolean(errors.password)}
+                aria-invalid={Boolean(errors.password) || (password.length > 0 && !isPasswordValid)}
                 aria-describedby={
                   errors.password ? "complete-password-error" : "complete-password-hint"
                 }

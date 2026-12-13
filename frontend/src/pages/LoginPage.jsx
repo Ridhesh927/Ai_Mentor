@@ -24,6 +24,7 @@ const FormInput = ({ id, label, type, placeholder, value, onChange, autoComplete
         {label}
       </label>
       <input
+        required
         id={id}
         type={type}
         autoComplete={autoComplete}
@@ -126,7 +127,7 @@ const LoginPage = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <FormInput
           id="login-email"
           label="Email Address"
@@ -152,6 +153,7 @@ const LoginPage = () => {
             <input
               type={showPassword ? "text" : "password"}
               id="login-password"
+              required
               autoComplete="current-password"
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? "login-password-error" : undefined}

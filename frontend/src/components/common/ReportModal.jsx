@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, X } from "lucide-react";
 import LoadingSpinner from "./LoadingSpinner";
@@ -18,6 +18,9 @@ const ReportModal = ({
   setSelectedCourse,
   loading,
 }) => {
+  const issueTrigger = useRef(null);
+  const courseTrigger = useRef(null);
+  const reasonTrigger = useRef(null);
   const [openDropdown, setOpenDropdown] = useState(false);
   const [openCourseDropdown, setOpenCourseDropdown] = useState(false);
   const [openSubDropdown, setOpenSubDropdown] = useState(false);
@@ -130,7 +133,7 @@ const ReportModal = ({
 
             <div className="relative mb-5">
               <label
-                id="report-issue-type-label"
+                htmlFor="report-issue-type"
                 className="text-xs font-medium text-gray-500 uppercase mb-2 block"
               >
                 Issue Type
@@ -138,7 +141,9 @@ const ReportModal = ({
 
               <button
                 id="report-issue-type"
-                aria-labelledby="report-issue-type-label"
+                ref={issueTrigger}
+                aria-expanded={openDropdown}
+                aria-describedby="report-issue-type-value"
                 onClick={() => {
                   setOpenDropdown(!openDropdown);
                   setOpenCourseDropdown(false);
@@ -147,7 +152,7 @@ const ReportModal = ({
                 data-report-dropdown
                 className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
               >
-                {reportType}
+                <span id="report-issue-type-value">{reportType}</span>
                 <ChevronDown
                   className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openDropdown ? "rotate-180" : ""}`}
                 />
@@ -159,18 +164,20 @@ const ReportModal = ({
                   data-report-dropdown
                 >
                   {reportOptions.map((option) => (
-                    <div
+                    <button
+                      type="button"
                       key={option}
                       onClick={() => {
                         setReportType(option);
+                        issueTrigger.current?.focus();
                         setSelectedCourse("");
                         setSubType("");
                         setOpenDropdown(false);
                       }}
-                      className="cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
+                      className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                     >
                       {option}
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -179,7 +186,7 @@ const ReportModal = ({
             {reportType === "Course" && (
               <div className="relative mb-5">
                 <label
-                  id="report-course-label"
+                  htmlFor="report-course"
                   className="text-xs font-medium text-gray-500 uppercase mb-2 block"
                 >
                   Select Course
@@ -187,7 +194,9 @@ const ReportModal = ({
 
                 <button
                   id="report-course"
-                  aria-labelledby="report-course-label"
+                  ref={courseTrigger}
+                  aria-expanded={openCourseDropdown}
+                  aria-describedby="report-course-value"
                   onClick={() => {
                     setOpenCourseDropdown(!openCourseDropdown);
                     setOpenDropdown(false);
@@ -196,7 +205,7 @@ const ReportModal = ({
                   data-report-dropdown
                   className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
                 >
-                  {selectedCourse || "Select your course"}
+                  <span id="report-course-value">{selectedCourse || "Select your course"}</span>
                   <ChevronDown
                     className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openCourseDropdown ? "rotate-180" : ""}`}
                   />
@@ -211,17 +220,19 @@ const ReportModal = ({
                       <div className="px-4 py-3 text-sm text-gray-400">No enrolled courses</div>
                     ) : (
                       enrolledCourses.map((course) => (
-                        <div
+                        <button
+                          type="button"
                           key={course.id}
                           onClick={() => {
                             setSelectedCourse(course.title);
+                            courseTrigger.current?.focus();
                             setSubType("");
                             setOpenCourseDropdown(false);
                           }}
-                          className="cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
+                          className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                         >
                           {course.title}
-                        </div>
+                        </button>
                       ))
                     )}
                   </div>
@@ -234,7 +245,7 @@ const ReportModal = ({
               (reportType !== "Course" || selectedCourse) && (
                 <div className="relative mb-5">
                   <label
-                    id="report-reason-label"
+                    htmlFor="report-reason"
                     className="text-xs font-medium text-gray-500 uppercase mb-2 block"
                   >
                     Select Reason
@@ -242,7 +253,9 @@ const ReportModal = ({
 
                   <button
                     id="report-reason"
-                    aria-labelledby="report-reason-label"
+                    ref={reasonTrigger}
+                    aria-expanded={openSubDropdown}
+                    aria-describedby="report-reason-value"
                     onClick={() => {
                       setOpenSubDropdown(!openSubDropdown);
                       setOpenDropdown(false);
@@ -251,7 +264,7 @@ const ReportModal = ({
                     data-report-dropdown
                     className="w-full flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-sm hover:border-[#3867D6] focus:border-[#3867D6] transition"
                   >
-                    {subType || "Select reason"}
+                    <span id="report-reason-value">{subType || "Select reason"}</span>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 ${openSubDropdown ? "rotate-180" : ""}`}
                     />
@@ -263,16 +276,18 @@ const ReportModal = ({
                       data-report-dropdown
                     >
                       {(subOptionsMap[reportType] || []).map((item) => (
-                        <div
+                        <button
+                          type="button"
                           key={item}
                           onClick={() => {
                             setSubType(item);
+                            reasonTrigger.current?.focus();
                             setOpenSubDropdown(false);
                           }}
-                          className="cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
+                          className="block w-full text-left cursor-pointer px-4 py-2.5 text-sm text-main transition-colors hover:bg-canvas-alt"
                         >
                           {item}
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}

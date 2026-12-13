@@ -104,7 +104,9 @@ describe("LoginPage accessibility", () => {
       target: { value: "invalid-email" },
     });
 
-    fireEvent.submit(emailInput.closest("form"));
+    expect(emailInput).toHaveAttribute("autocomplete", "email");
+    expect(passwordInput).toHaveAttribute("autocomplete", "current-password");
+    await userEvent.setup().click(screen.getByRole("button", { name: "LOG IN" }));
 
     expect(await screen.findByText("Please enter a valid email address")).toBeInTheDocument();
 

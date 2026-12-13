@@ -128,7 +128,7 @@ const SignUpPage = () => {
         error.issues.forEach((issue) => {
           const field = issue.path[0];
           if (field) {
-            errors[field] = issue.message;
+            errors[field] ??= issue.message;
           }
         });
 
@@ -136,13 +136,14 @@ const SignUpPage = () => {
         toast.error(error.issues[0].message);
       } else {
         const apiFieldErrors = getFieldErrors(error);
-        setFieldErrors(apiFieldErrors);
+        const usernameError = apiFieldErrors.username || apiFieldErrors.name;
+        setFieldErrors({ ...apiFieldErrors, username: usernameError });
 
         toast.error(
           apiFieldErrors.firstName ||
             apiFieldErrors.lastName ||
             apiFieldErrors.email ||
-            apiFieldErrors.username ||
+            usernameError ||
             apiFieldErrors.password ||
             getErrorMessage(error, "Sign up failed"),
         );
@@ -162,6 +163,7 @@ const SignUpPage = () => {
           <Sun size={16} className="text-gray-500" />
           <input
             type="checkbox"
+            aria-label="Dark mode"
             checked={isDark}
             onChange={toggleTheme}
             className="cursor-pointer"
@@ -179,7 +181,7 @@ const SignUpPage = () => {
         <meta property="og:title" content="Sign Up | UptoSkills" />
         <meta property="og:type" content="website" />
       </Helmet>
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form noValidate onSubmit={handleSubmit} className="space-y-3">
         {/* 🔹 FIRST & LAST NAME ROW */}
         <div className="grid grid-cols-2 gap-3">
           <FormInput
@@ -250,9 +252,13 @@ const SignUpPage = () => {
             <input
               id="signup-password"
               autoComplete="new-password"
-              aria-invalid={Boolean(fieldErrors.password)}
+              aria-invalid={
+                Boolean(fieldErrors.password) || (password.length > 0 && !isPasswordValid)
+              }
               aria-describedby={
-                fieldErrors.password ? "signup-password-error" : "signup-password-hint"
+                fieldErrors.password
+                  ? "signup-password-hint signup-password-error"
+                  : "signup-password-hint"
               }
               type={showPassword ? "text" : "password"}
               className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00BEA5] focus:border-transparent transition-all dark:bg-[#0f172a] dark:border-gray-700 dark:text-white dark:placeholder-gray-500"
