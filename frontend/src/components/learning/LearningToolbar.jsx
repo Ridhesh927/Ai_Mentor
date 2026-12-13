@@ -12,6 +12,8 @@ export default function LearningToolbar({
   total,
   selectedVoice,
   onVoiceOpen,
+  selectedAiVoice,
+  onAiVoiceOpen,
   transcriptOpen,
   onTranscriptToggle,
   transcriptRef,

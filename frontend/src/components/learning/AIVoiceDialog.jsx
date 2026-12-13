@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Check, Mic, X } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import OverlaySurface from "./OverlaySurface";
 
 const DEFAULTS = {
@@ -11,7 +10,6 @@ const DEFAULTS = {
 };
 
 export default function AIVoiceDialog({ voices, selectedSettings, onApply, onClose }) {
-  const { t } = useTranslation();
   const id = useId();
 
   const [language, setLanguage] = useState(selectedSettings?.language || DEFAULTS.language);
