@@ -1,14 +1,8 @@
-
 import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-export default function DetailDrawer({
-  title,
-  description,
-  onClose,
-  children,
-}) {
+export default function DetailDrawer({ title, description, onClose, children }) {
   const titleId = useId();
   const descriptionId = useId();
   const drawerRef = useRef(null);
@@ -58,9 +52,7 @@ export default function DetailDrawer({
           'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ).filter(
-        (element) =>
-          !element.closest("[hidden]") &&
-          element.getAttribute("aria-hidden") !== "true",
+        (element) => !element.closest("[hidden]") && element.getAttribute("aria-hidden") !== "true",
       );
     };
 
@@ -180,9 +172,7 @@ export default function DetailDrawer({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas p-5 sm:p-6">
-          {children}
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas p-5 sm:p-6">{children}</div>
       </section>
     </div>,
     document.body,

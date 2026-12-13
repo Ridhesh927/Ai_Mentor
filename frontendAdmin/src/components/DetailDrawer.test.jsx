@@ -1,13 +1,7 @@
-
 import "@testing-library/jest-dom/vitest";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import DetailDrawer from "../components/DetailDrawer";
 
 afterEach(() => {
@@ -29,9 +23,7 @@ describe("DetailDrawer", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("Course Details")).toBeInTheDocument();
-    expect(
-      screen.getByText("Information about this course"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Information about this course")).toBeInTheDocument();
     expect(screen.getByText("React Fundamentals")).toBeInTheDocument();
   });
 
@@ -42,9 +34,7 @@ describe("DetailDrawer", () => {
       </DetailDrawer>,
     );
 
-    expect(
-      screen.getByRole("button", { name: "Close details" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Close details" })).toHaveFocus();
   });
 
   it("closes when Escape is pressed", () => {
