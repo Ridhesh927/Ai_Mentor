@@ -1,4 +1,4 @@
-﻿# LLM Usage Documentation
+# LLM Usage Documentation
 
 ## 1. Overview
 
@@ -9,17 +9,19 @@ The service supports two providers:
 - **Google Gemini:** Primary LLM provider.
 - **Groq:** Optional fallback provider.
 
-The provider manager controls which provider is used. The target endpoints do not expose a request parameter for selecting the provider.
+The provider manager handles generation and code analysis. Chat calls Gemini directly. The target endpoints do not expose a request parameter for selecting the provider.
 
-This document describes the five LLM-related endpoints:
+These seven endpoints use a language model.
 
-| Endpoint               | Method | Purpose                                    |
-| ---------------------- | ------ | ------------------------------------------ |
-| `/generate`            | POST   | Generate a lesson and its associated media |
-| `/generate-syllabus`   | POST   | Generate a course syllabus                 |
-| `/generate-quiz`       | POST   | Generate a quiz from lesson content        |
-| `/generate-flashcards` | POST   | Generate flashcards from a transcript      |
-| `/explain-code`        | POST   | Explain, debug, or optimize code           |
+| Endpoint               | Method | Purpose                                       |
+| ---------------------- | ------ | --------------------------------------------- |
+| `/generate`            | POST   | Generate a lesson and its associated media    |
+| `/generate-syllabus`   | POST   | Generate a course syllabus                    |
+| `/generate-quiz`       | POST   | Generate a quiz from lesson content           |
+| `/generate-flashcards` | POST   | Generate flashcards from a transcript         |
+| `/explain-code`        | POST   | Explain, debug, or optimize code              |
+| `/generate-summary`    | POST   | Summarize a topic                             |
+| `/assistant/chat`      | POST   | Respond to chat history and a learner message |
 
 These routes are registered directly without an additional API URL prefix.
 
@@ -157,7 +159,7 @@ If syllabus generation fails through the available providers, the service raises
 
 **LLM behaviour:**
 
-- Gemini is tried first, followed by Groq when the first attempt fails and fallback is available.
+- A Gemini call error triggers a Groq call. If both calls fail, the manager immediately returns an empty list of questions. A parsing or validation failure can start another attempt.
 - The generation process allows up to two attempts.
 - The generated quiz is parsed and validated.
 
@@ -245,29 +247,35 @@ If both AI providers fail to analyze the code, the service raises HTTP 502 with 
 
 `Both AI providers failed to analyze the code.`
 
-## 5. Endpoint Comparison
+### 4.6 Generate Summary
 
-| Endpoint               | Primary model setting  | Fallback model setting | Failure behaviour                                                                       |
-| ---------------------- | ---------------------- | ---------------------- | --------------------------------------------------------------------------------------- |
-| `/generate`            | `GEMINI_MODEL`         | `GROQ_MODEL`           | Queue errors return 503; background generation failures are handled by the job pipeline |
-| `/generate-syllabus`   | `GEMINI_MODEL`         | `GROQ_MODEL`           | HTTP 503 if generation fails                                                            |
-| `/generate-quiz`       | `GEMINI_MODEL`         | `GROQ_MODEL`           | Returns an empty `questions` array after failed attempts                                |
-| `/generate-flashcards` | `GEMINI_MODEL`         | `GROQ_MODEL`           | HTTP 503 if generation fails                                                            |
-| `/explain-code`        | `GEMINI_EXPLAIN_MODEL` | `GROQ_EXPLAIN_MODEL`   | HTTP 502 if both providers fail                                                         |
+`POST /generate-summary` accepts a nonblank topic of up to 200 characters. The response needs a nonblank introduction and at least one nonblank entry in `key_concepts`. Empty concepts are removed. The next attempt starts with Gemini after an invalid response.
 
-## 6. Timeout and Validation
+### 4.7 Assistant Chat
 
-The provider timeout is controlled by `LLM_TIMEOUT_SECONDS`, which defaults to 60 seconds.
+`POST /assistant/chat` requires the service key. The service sends history as separate role-tagged turns with a system instruction that treats messages as untrusted input. It checks safety finish reasons and blank replies, recognizes the out-of-scope marker and extracts optional navigation routes. Model failures produce a fallback reply with an error category. A refusal is distinct from an upstream error.
 
-Generated content is also checked before it is returned or used:
+## 5. Models, sampling and failures
 
-- JSON responses must be parseable where structured output is expected.
-- Quiz questions and options must satisfy the expected structure.
-- Flashcards must satisfy the expected field constraints and requested count.
-- Lesson scripts must be non-empty strings and must not exceed 10,000 characters.
-- Code explanation responses must include the required response fields.
+These are the model IDs sent by the application when the environment overrides in section 3 are blank. Each row gives temperature followed by the output token limit. “Default” leaves the temperature to Gemini. The Gemini adapter ignores `max_tokens` and leaves output limits to the model. Each provider request has its own `LLM_TIMEOUT_SECONDS` budget.
 
-A provider response that cannot be parsed or does not satisfy the expected validation rules may be treated as a failed generation attempt.
+| POST route             | Gemini model and settings                    | Groq fallback model and settings     | Validation and failure after available attempts                                                                                                                                                                      |
+| ---------------------- | -------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/generate`            | `gemini-2.5-flash`, default, uncapped by app | `llama-3.3-70b-versatile`, 0.7, 300  | One pass per provider. Sanitize text and require 1–10,000 characters. The pipeline records `provider_failed` on a failed job.                                                                                        |
+| `/generate-syllabus`   | `gemini-2.5-flash`, default, uncapped by app | `llama-3.3-70b-versatile`, 0.7, 1000 | One pass per provider. Parse JSON after stripping fences. The prompt requests three modules of two lessons each, but the parser accepts other shapes. HTTP 503.                                                      |
+| `/generate-quiz`       | `gemini-2.5-flash`, default, uncapped by app | `llama-3.3-70b-versatile`, 0.7, 2000 | Up to two attempts. Four questions, four options each and correct indexes 0–3. HTTP 200 with empty questions on exhaustion or both calls failing.                                                                    |
+| `/generate-flashcards` | `gemini-2.5-flash`, default, uncapped by app | `llama-3.3-70b-versatile`, 0.4, 3000 | Up to two attempts. Require the requested 5–10 cards with positive IDs, distinct trimmed case-folded fronts and nonempty front, back and hint fields limited to 500, 2000 and 300 characters respectively. HTTP 503. |
+| `/generate-summary`    | `gemini-2.5-flash`, default, uncapped by app | `llama-3.3-70b-versatile`, 0.4, 1500 | Up to two attempts. Validate introduction and concepts with `SummaryResponse`. HTTP 503.                                                                                                                             |
+| `/explain-code`        | `gemini-3.8-flash`, 0.2, uncapped by app     | `openai/gpt-oss-120b`, 0.2, 4000     | One pass per provider. Require a JSON object with the six keys in section 4.5. HTTP 502.                                                                                                                             |
+| `/assistant/chat`      | `gemini-2.5-flash`, default, uncapped by app | None                                 | One call. See section 4.7 for fallback and refusal handling.                                                                                                                                                         |
+
+The [Google model catalog](https://ai.google.dev/gemini-api/docs/models) lists Gemini 3.8 Flash. [Google's deprecation schedule](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models) says requests for `gemini-2.5-flash` route to `gemini-3.5-flash-lite` from December 1, 2026. The [Groq catalog](https://console.groq.com/docs/models) lists both Groq IDs and identifies Llama 3.3 70B as an enterprise model. Availability depends on the account.
+
+## 6. Provider inputs
+
+For lessons, syllabuses, quizzes, flashcards, summaries and code analysis the provider passes user fields as serialized JSON. The system prompt includes `UNTRUSTED_INPUT_INSTRUCTION` to keep values separate from task instructions. This includes `code`, `language` and `mode` for code analysis. Gemini receives system instructions separately from the content. Groq receives separate system and user messages.
+
+See [provider orchestration](../backend/services/providers/manager.py), [shared generation methods](../backend/services/providers/base.py), [model configuration](../backend/config.py) and [chat handling](../backend/services/assistant_service.py).
 
 ## 7. Troubleshooting
 
@@ -281,6 +289,6 @@ A provider response that cannot be parsed or does not satisfy the expected valid
 | Lesson generation is busy                | Check active lesson jobs and `MAX_ACTIVE_LESSON_JOBS`               |
 | Code explanation fails                   | Check both provider keys and the configured explanation models      |
 
-## 8. Summary
+## 8. Observations
 
-Gemini is the primary LLM provider for the five documented endpoints. Groq provides optional fallback generation when configured. General generation and code explanation use separate model settings. Each endpoint validates its generated output and handles failures according to its own implementation.
+Code analysis has its own configurable model pair and sets a temperature for both providers. Flashcards and summaries set a temperature only on Groq. Quiz generation can return an empty result with HTTP 200. Lesson failures surface through the job tracker because generation continues after the initial HTTP request. Chat has no Groq fallback.
