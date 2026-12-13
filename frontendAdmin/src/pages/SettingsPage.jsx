@@ -1,12 +1,18 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { ShieldAlert, Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 import axios from "axios";
 
-const SettingsPage = ({ setIsFormDirty = () => {} }) => {
+const SettingsPage = ({ setIsFormDirty }) => {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [formError, setFormError] = useState("");
+  const dirty = Boolean(currentPassword || newPassword || confirmPassword);
+  useEffect(() => {
+    setIsFormDirty?.(dirty);
+  }, [dirty, setIsFormDirty]);
 
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -54,13 +60,14 @@ const SettingsPage = ({ setIsFormDirty = () => {} }) => {
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
+    setFormError("");
 
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match!");
+      setFormError("New passwords do not match!");
       return;
     }
     if (!allPwValid) {
-      toast.error(pwHint);
+      setFormError(pwHint);
       return;
     }
     try {
@@ -75,7 +82,7 @@ const SettingsPage = ({ setIsFormDirty = () => {} }) => {
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to update password");
+      setFormError(error.response?.data?.message || "Failed to update password");
     }
   };
 
@@ -98,15 +105,24 @@ const SettingsPage = ({ setIsFormDirty = () => {} }) => {
           </div>
         ) : (
           <form onSubmit={handlePasswordChange} className="space-y-5">
+            {formError && (
+              <div id="password-error" role="alert">
+                {formError}
+              </div>
+            )}
             <div>
-              <label className="block text-sm font-bold text-main mb-1.5">Current Password</label>
+              <label htmlFor="currentPassword" className="block text-sm font-bold text-main mb-1.5">
+                Current Password
+              </label>
               <div className="relative">
                 <input
                   type={showCurrentPassword ? "text" : "password"}
+                  id="currentPassword"
+                  aria-describedby={formError ? "password-error" : undefined}
                   value={currentPassword}
                   onChange={(e) => {
                     setCurrentPassword(e.target.value);
-                    setIsFormDirty(true);
+                    setFormError("");
                   }}
                   placeholder="Enter current password"
                   className="w-full px-4 py-2.5 pr-11 bg-canvas border border-border rounded-xl text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all outline-none"
@@ -131,14 +147,18 @@ const SettingsPage = ({ setIsFormDirty = () => {} }) => {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-main mb-1.5">New Password</label>
+              <label htmlFor="newPassword" className="block text-sm font-bold text-main mb-1.5">
+                New Password
+              </label>
               <div className="relative">
                 <input
                   type={showNewPassword ? "text" : "password"}
+                  id="newPassword"
+                  aria-describedby={formError ? "password-error" : undefined}
                   value={newPassword}
                   onChange={(e) => {
                     setNewPassword(e.target.value);
-                    setIsFormDirty(true);
+                    setFormError("");
                   }}
                   placeholder="Enter new password"
                   className="w-full px-4 py-2.5 pr-11 bg-canvas border border-border rounded-xl text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all outline-none"
@@ -157,16 +177,18 @@ const SettingsPage = ({ setIsFormDirty = () => {} }) => {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-main mb-1.5">
+              <label htmlFor="confirmPassword" className="block text-sm font-bold text-main mb-1.5">
                 Confirm New Password
               </label>
               <div className="relative">
                 <input
                   type={showConfirmPassword ? "text" : "password"}
+                  id="confirmPassword"
+                  aria-describedby={formError ? "password-error" : undefined}
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
-                    setIsFormDirty(true);
+                    setFormError("");
                   }}
                   placeholder="Confirm new password"
                   className="w-full px-4 py-2.5 pr-11 bg-canvas border border-border rounded-xl text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all outline-none"

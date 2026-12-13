@@ -14,6 +14,7 @@ import CourseStatusDropdown from "../components/CourseStatusDropdown";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
 import CourseBuilderModal from "../components/CourseBuilderModal";
 import { useToast } from "../context/ToastContext";
+import { Link, useSearchParams } from "react-router-dom";
 
 // ─── MultiSelect Dropdown ─────────────────────────────────────────────────────
 function MultiSelectDropdown({ label, options, selected, onChange }) {
@@ -167,9 +168,19 @@ function FilterChip({ label, onRemove }) {
     </span>
   );
 }
-
+//─── Course Link ────────────────────────────────────────────────────────────────
+function CourseLink({ course, className = "" }) {
+  return (
+    <Link
+      to={`/courses/${course.id}`}
+      className={`hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 rounded ${className}`}
+    >
+      {course.title}
+    </Link>
+  );
+}
 // ─── Main Page ────────────────────────────────────────────────────────────────
-function CoursesPage({ setIsFormDirty }) {
+function CoursesPage({ setIsFormDirty, confirmNavigation = () => true }) {
   const { showToast } = useToast();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -185,6 +196,24 @@ function CoursesPage({ setIsFormDirty }) {
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const dirty = Boolean(
+    newCourse.title || newCourse.category || newCourse.priceValue || newCourse.currency !== "INR",
+  );
+  useEffect(() => {
+    setIsFormDirty?.(dirty);
+  }, [dirty, setIsFormDirty]);
+
+  const resetCourse = () => {
+    setShowAddModal(false);
+    setNewCourse({ title: "", category: "", priceValue: "", currency: "INR" });
+    setFormErrors({});
+    setFormError("");
+  };
+
+  const closeCourse = () => {
+    if (!submitting && confirmNavigation()) resetCourse();
+  };
+
   const [deleteModal, setDeleteModal] = useState({
     open: false,
     courseId: null,
@@ -192,7 +221,6 @@ function CoursesPage({ setIsFormDirty }) {
     enrolledCount: 0,
     isDeleting: false,
   });
-
   const [builderCourse, setBuilderCourse] = useState(null);
 
   // ── Enrollment Modal ──────────────────────────────────────────────────────
@@ -211,15 +239,48 @@ function CoursesPage({ setIsFormDirty }) {
   const [showFilters, setShowFilters] = useState(false);
 
   // ── Search Hooks ──────────────────────────────────────────────────────────
-  const [search, setSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ── Search Hooks ──────────────────────────────────────────────────────────
+  const [search, setSearch] = useState(() => searchParams.get("search") || "");
 
   // ── Filter state ──────────────────────────────────────────────────────────
-  const [selectedCategories, setSelectedCategories] = useState([]);
-  const [selectedPriceTypes, setSelectedPriceTypes] = useState([]);
-  const [selectedStatuses, setSelectedStatuses] = useState([]);
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [sortBy, setSortBy] = useState("newest");
+  const [selectedCategories, setSelectedCategories] = useState(() => {
+    const val = searchParams.get("categories");
+    return val ? val.split(",") : [];
+  });
+  const [selectedPriceTypes, setSelectedPriceTypes] = useState(() => {
+    const val = searchParams.get("priceTypes");
+    return val ? val.split(",") : [];
+  });
+  const [selectedStatuses, setSelectedStatuses] = useState(() => {
+    const val = searchParams.get("statuses");
+    return val ? val.split(",") : [];
+  });
+  const [minPrice, setMinPrice] = useState(() => searchParams.get("minPrice") || "");
+  const [maxPrice, setMaxPrice] = useState(() => searchParams.get("maxPrice") || "");
+  const [sortBy, setSortBy] = useState(() => searchParams.get("sortBy") || "newest");
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set("search", search);
+    if (selectedCategories.length) next.set("categories", selectedCategories.join(","));
+    if (selectedPriceTypes.length) next.set("priceTypes", selectedPriceTypes.join(","));
+    if (selectedStatuses.length) next.set("statuses", selectedStatuses.join(","));
+    if (minPrice) next.set("minPrice", minPrice);
+    if (maxPrice) next.set("maxPrice", maxPrice);
+    if (sortBy && sortBy !== "newest") next.set("sortBy", sortBy);
+    setSearchParams(next, { replace: true });
+  }, [
+    search,
+    selectedCategories,
+    selectedPriceTypes,
+    selectedStatuses,
+    minPrice,
+    maxPrice,
+    sortBy,
+    setSearchParams,
+  ]);
 
   // ── Derived option lists from real API data ───────────────────────────────
   const categories = useMemo(
@@ -372,42 +433,42 @@ function CoursesPage({ setIsFormDirty }) {
   };
   // ── Add course ────────────────────────────────────────────────────────────
   const handleAddCourse = async (e) => {
-  e.preventDefault();
+    e.preventDefault();
 
-  setFormErrors({});
-  setFormError("");
-
-  try {
-    setSubmitting(true);
-
-    await callApi("/admin/courses", {
-      method: "POST",
-      body: JSON.stringify(newCourse),
-    });
-    setIsFormDirty(false);
-    setShowAddModal(false);
-    setNewCourse({
-      title: "",
-      category: "",
-      priceValue: "",
-      currency: "INR",
-    });
     setFormErrors({});
     setFormError("");
-    fetchCourses();
-  } catch (err) {
-    const serverErrors = err.data?.errors;
 
-    if (serverErrors && typeof serverErrors === "object") {
-      setFormErrors(serverErrors);
+    try {
+      if (!newCourse.title.trim()) {
+        setFormErrors({ title: "Title is required" });
+        setFormError("Please correct the highlighted fields.");
+        return;
+      }
+      setSubmitting(true);
+
+      await callApi("/admin/courses", {
+        method: "POST",
+        body: JSON.stringify(newCourse),
+      });
+      resetCourse();
+      fetchCourses();
+    } catch (err) {
+      const serverErrors = err.data?.errors;
+
+      if (serverErrors && typeof serverErrors === "object") {
+        setFormErrors(
+          Object.fromEntries(
+            Object.entries(serverErrors).filter(([, value]) => typeof value === "string"),
+          ),
+        );
+      }
+
+      setFormError(err.message || "Failed to add course");
+      showToast("Failed to add course: " + err.message, "error");
+    } finally {
+      setSubmitting(false);
     }
-
-    setFormError(err.message || "Failed to add course");
-    showToast("Failed to add course: " + err.message, "error");
-  } finally {
-    setSubmitting(false);
-  }
-};
+  };
 
   // Ref always holds the latest courses — prevents stale closures in callbacks
   const coursesRef = useRef(courses);
@@ -416,16 +477,33 @@ function CoursesPage({ setIsFormDirty }) {
     coursesRef.current = courses;
   }, [courses]);
 
+  const statusRequestsRef = useRef(new Set());
+
   /**
    * Optimistic status update with rollback on failure.
    */
   const handleStatusChange = useCallback(
     async (courseId, newStatus) => {
-      const prevCourses = [...coursesRef.current];
+      const requestKey = String(courseId);
 
-      // Optimistic update
+      if (statusRequestsRef.current.has(requestKey)) return;
+
+      const previousCourses = [...coursesRef.current];
+      const previousCourse = previousCourses.find((course) => course.id === courseId);
+
+      if (!previousCourse) return;
+
+      const previousStatus = previousCourse.status;
+      const canUndo =
+        ["published", "disabled"].includes(previousStatus) &&
+        ["published", "disabled"].includes(newStatus);
+
+      statusRequestsRef.current.add(requestKey);
+
       setCourses((prev) =>
-        prev.map((c) => (c.id === courseId ? { ...c, status: newStatus, deletedAt: null } : c)),
+        prev.map((course) =>
+          course.id === courseId ? { ...course, status: newStatus, deletedAt: null } : course,
+        ),
       );
 
       try {
@@ -433,10 +511,44 @@ function CoursesPage({ setIsFormDirty }) {
           method: "PATCH",
           body: JSON.stringify({ status: newStatus }),
         });
+
+        showToast(`Course status updated to ${newStatus}`, "success", {
+          ...(canUndo && {
+            action: {
+              label: "Undo",
+              onClick: async () => {
+                if (statusRequestsRef.current.has(requestKey)) return;
+                statusRequestsRef.current.add(requestKey);
+
+                try {
+                  await callApi(`/admin/courses/${courseId}/status`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: previousStatus }),
+                  });
+
+                  setCourses((prev) =>
+                    prev.map((course) =>
+                      course.id === courseId
+                        ? { ...course, status: previousStatus, deletedAt: null }
+                        : course,
+                    ),
+                  );
+
+                  showToast("Course status change undone", "success");
+                } catch (err) {
+                  showToast("Failed to undo status: " + err.message, "error");
+                } finally {
+                  statusRequestsRef.current.delete(requestKey);
+                }
+              },
+            },
+          }),
+        });
       } catch (err) {
-        // Rollback on failure
-        setCourses(prevCourses);
+        setCourses(previousCourses);
         showToast("Failed to update status: " + err.message, "error");
+      } finally {
+        statusRequestsRef.current.delete(requestKey);
       }
     },
     [showToast],
@@ -624,7 +736,6 @@ function CoursesPage({ setIsFormDirty }) {
           <button
             type="button"
             onClick={() => {
-              setIsFormDirty(false);
               setShowAddModal(true);
             }}
             className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-teal-500 text-white hover:bg-teal-600 transition-colors flex items-center gap-2 font-semibold text-sm shadow-lg shadow-teal-500/20"
@@ -769,7 +880,7 @@ function CoursesPage({ setIsFormDirty }) {
                     <div
                       className={`font-semibold text-main group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors ${course.status === "deleted" ? "line-through opacity-70" : ""}`}
                     >
-                      {course.title}
+                      <CourseLink course={course} />
                     </div>
                     <div className="text-muted text-[10px] uppercase tracking-tighter mt-0.5 flex gap-2 items-center">
                       <span>ID: {course.id}</span>
@@ -842,7 +953,7 @@ function CoursesPage({ setIsFormDirty }) {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-main text-sm leading-tight truncate">
-                    {course.title}
+                    <CourseLink course={course} />
                   </p>
                   <p className="text-muted text-[10px] uppercase tracking-tighter mt-0.5">
                     ID: {course.id}
@@ -890,18 +1001,9 @@ function CoursesPage({ setIsFormDirty }) {
                 Add New Course
               </h3>
               <button
-                onClick={() => {
-                  setIsFormDirty(false);
-                  setShowAddModal(false);
-                  setNewCourse({
-                    title: "",
-                    category: "",
-                    priceValue: "",
-                    currency: "INR",
-                  });
-                  setFormErrors({});
-                  setFormError("");
-                }}
+                aria-label="Close course form"
+                onClick={closeCourse}
+                disabled={submitting}
                 className="w-9 h-9 rounded-xl border border-border flex items-center justify-center hover:bg-red-500 hover:text-white transition-all"
               >
                 <X className="w-4 h-4" />
@@ -933,7 +1035,6 @@ function CoursesPage({ setIsFormDirty }) {
                   placeholder="e.g. Advanced React Architecture"
                   value={newCourse.title}
                   onChange={(e) => {
-                    setIsFormDirty(true);
                     setNewCourse({ ...newCourse, title: e.target.value });
                     setFormErrors((prev) => ({ ...prev, title: undefined }));
                   }}
@@ -961,7 +1062,6 @@ function CoursesPage({ setIsFormDirty }) {
                   placeholder="e.g. Web Development"
                   value={newCourse.category}
                   onChange={(e) => {
-                    setIsFormDirty(true);
                     setNewCourse({ ...newCourse, category: e.target.value });
                     setFormErrors((prev) => ({ ...prev, category: undefined }));
                   }}
@@ -990,15 +1090,14 @@ function CoursesPage({ setIsFormDirty }) {
                     placeholder="0"
                     value={newCourse.priceValue}
                     onChange={(e) => {
-                      setIsFormDirty(true);
                       setNewCourse({ ...newCourse, priceValue: e.target.value });
                       setFormErrors((prev) => ({ ...prev, priceValue: undefined }));
                     }}
                   />
                   {formErrors.priceValue && (
-                     <p id="course-price-error" className="text-sm text-red-500" role="alert">
-                        {formErrors.priceValue}
-                      </p>
+                    <p id="course-price-error" className="text-sm text-red-500" role="alert">
+                      {formErrors.priceValue}
+                    </p>
                   )}
                 </div>
                 <div className="space-y-2">
@@ -1009,7 +1108,6 @@ function CoursesPage({ setIsFormDirty }) {
                     className="w-full h-12 px-5 rounded-2xl bg-canvas border border-border focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none transition-all font-bold text-main appearance-none"
                     value={newCourse.currency}
                     onChange={(e) => {
-                      setIsFormDirty(true);
                       setNewCourse({ ...newCourse, currency: e.target.value });
                     }}
                   >
@@ -1022,18 +1120,8 @@ function CoursesPage({ setIsFormDirty }) {
               <div className="pt-2 flex gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsFormDirty(false);
-                    setShowAddModal(false);
-                    setNewCourse({
-                      title: "",
-                      category: "",
-                      priceValue: "",
-                      currency: "INR",
-                    });
-                    setFormErrors({});
-                    setFormError("");
-                  }}
+                  onClick={closeCourse}
+                  disabled={submitting}
                   className="flex-1 h-12 rounded-2xl border border-border font-bold uppercase tracking-widest text-[11px] hover:bg-canvas-alt transition-all"
                 >
                   Cancel

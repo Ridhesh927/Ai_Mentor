@@ -1,6 +1,6 @@
 import { jwtDecode } from "jwt-decode";
 import { useMemo, useState, useEffect } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate, useBlocker, useLocation } from "react-router-dom";
 import Header from "./components/Header";
 import AdminSidebar from "./components/layout/AdminSidebar";
 import Toast from "./components/Toast";
@@ -17,6 +17,7 @@ import ReportsPage from "./pages/ReportsPage";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import CourseDetailsPage from "./pages/CourseDetailsPage";
 
 const PAGE_COMPONENTS = {
   dashboard: DashboardPage,
@@ -32,20 +33,39 @@ const PAGE_COMPONENTS = {
 
 function App() {
   const location = useLocation();
+  const [sessionExpired, setSessionExpired] = useState(false);
   const token = localStorage.getItem("token");
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      setSessionExpired(true);
+    };
+
+    window.addEventListener("admin-session-expired", handleSessionExpired);
+
+    return () => {
+      window.removeEventListener("admin-session-expired", handleSessionExpired);
+    };
+  }, []);
 
   let isAuthenticated = false;
+  let isAccessDenied = false;
 
   try {
     if (token) {
       const decoded = jwtDecode(token);
-
       const now = Date.now() / 1000;
 
       const notExpired = decoded.exp && decoded.exp > now;
-      const isAdmin = decoded.role === "admin" || decoded.role === "superadmin";
 
-      isAuthenticated = notExpired && isAdmin;
+      isAuthenticated = Boolean(notExpired);
+
+      // Deny access only when the token explicitly identifies
+      // a role that is not allowed in the admin panel.
+      if (notExpired && decoded.role && decoded.role !== "admin" && decoded.role !== "superadmin") {
+        isAccessDenied = true;
+      }
     }
   } catch {
     isAuthenticated = false;
@@ -59,9 +79,7 @@ function App() {
   const confirmNavigation = () => {
     if (!isFormDirty) return true;
 
-    return window.confirm(
-      "You have unsaved changes. Are you sure you want to leave this page?"
-    );
+    return window.confirm("You have unsaved changes. Are you sure you want to leave this page?");
   };
   useEffect(() => {
     const handleBeforeUnload = (e) => {
@@ -78,13 +96,28 @@ function App() {
     };
   }, [isFormDirty]);
 
+  // Block links, programmatic navigation and browser history consistently.
+  // Logout is confirmed before credentials are cleared. Session expiry must still redirect.
+  useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      currentLocation.pathname !== nextLocation.pathname &&
+      Boolean(localStorage.getItem("token")) &&
+      !confirmNavigation(),
+  );
+
+  const courseMatch = location.pathname.match(/^\/courses\/([^/]+)$/);
+
   useEffect(() => {
+    setIsFormDirty(false);
     const pathName = location.pathname.replace("/", "");
     if (pathName === "" || pathName === "dashboard") {
       setPage("dashboard");
       setIsNotFound(false);
     } else if (PAGE_COMPONENTS[pathName]) {
       setPage(pathName);
+      setIsNotFound(false);
+    } else if (/^\/courses\/[^/]+$/.test(location.pathname)) {
+      setPage("courses");
       setIsNotFound(false);
     } else {
       setIsNotFound(true); // ✅ 404!
@@ -98,10 +131,38 @@ function App() {
   if (isLoginRoute) {
     return <LoginPage />;
   }
+  if (isAccessDenied) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas-alt">
+        <div className="text-center p-6">
+          <h1 className="text-2xl font-bold text-main">Access Denied</h1>
+          <p className="mt-2 text-secondary">
+            You do not have permission to access the admin panel.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     localStorage.removeItem("token");
-    return <Navigate to="/login" replace />;
+    localStorage.removeItem("user");
+
+    const returnTo =
+      location.pathname !== "/login"
+        ? `${location.pathname}${location.search}${location.hash}`
+        : "/dashboard";
+
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: returnTo,
+          sessionExpired: sessionExpired || Boolean(token),
+        }}
+      />
+    );
   }
 
   if (isNotFound) {
@@ -118,12 +179,11 @@ function App() {
       <div className="min-h-screen bg-canvas-alt text-main">
         <AdminSidebar
           page={page}
-          onPageChange={setPage}
+          confirmNavigation={confirmNavigation}
           mobileOpen={mobileNav}
           onMobileClose={() => setMobileNav(false)}
           collapsed={sidebarCollapsed}
           onToggleCollapsed={() => setSidebarCollapsed((prev) => !prev)}
-          confirmNavigation={confirmNavigation}
         />
 
         <main
@@ -131,14 +191,21 @@ function App() {
         >
           <Header
             title={title}
-            onMenuClick={() => setMobileNav(true)}
             confirmNavigation={confirmNavigation}
+            onMenuClick={() => setMobileNav(true)}
+            onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+            sidebarCollapsed={sidebarCollapsed}
           />
 
           <section className="p-4 md:p-8">
             <div className="rounded-2xl bg-card border border-border overflow-hidden shadow-[0_2px_8px_rgba(26,26,26,0.06)]">
-              {CurrentPage ? (
-                <CurrentPage setIsFormDirty={setIsFormDirty} />
+              {courseMatch ? (
+                <CourseDetailsPage courseId={decodeURIComponent(courseMatch[1])} />
+              ) : CurrentPage ? (
+                <CurrentPage
+                  setIsFormDirty={setIsFormDirty}
+                  confirmNavigation={confirmNavigation}
+                />
               ) : (
                 <DashboardPage />
               )}
