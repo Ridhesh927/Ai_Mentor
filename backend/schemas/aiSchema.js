@@ -21,10 +21,10 @@ const positiveIntId = (fieldName = "ID") =>
 export const generateVideoSchema = z.object({
   courseId: positiveIntId("Course ID"),
   lessonId: positiveIntId("Lesson ID"),
-  celebrity: z.string().min(1, "Celebrity name is required"),
-  voice_id: z.string().optional(),
-  speech_rate: z.string().optional(),
-  speech_pitch: z.string().optional(),
+  celebrity: z.string().trim().min(1, "Celebrity name is required"),
+  voice_id: z.string().trim().optional(),
+  speech_rate: z.string().trim().optional(),
+  speech_pitch: z.string().trim().optional(),
 });
 
 export const generateFlashcardsSchema = z.object({
@@ -43,3 +43,21 @@ export const explainCodeSchema = z.object({
   language: z.string().trim().min(1, "Programming language is required").max(50),
   mode: z.enum(["explain", "debug", "optimize"]),
 });
+
+export const chunkTextSchema = z.object({
+  text: z.string().trim().min(1, "Text is required").max(20000),
+  course: z.string().trim().min(1).max(100).optional(),
+  module: z.string().trim().min(1).max(100).optional(),
+  lesson: z.string().trim().min(1).max(100).optional(),
+  page_range: z
+    .tuple([z.number().int().positive(), z.number().int().positive()])
+    .refine(([start, end]) => start <= end, "Page range must be ordered")
+    .optional(),
+});
+
+export {
+  chatSchema,
+  chatRequestSchema,
+  optionalCourseIdSchema,
+  assistantContextQuerySchema,
+} from "./chatSchema.js";

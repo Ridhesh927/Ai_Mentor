@@ -1,4 +1,3 @@
-// backend/server.js
 import express from "express";
 import http from "node:http";
 import dotenv from "dotenv";
@@ -6,8 +5,10 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import healthRoutes from "./routes/healthRoutes.js";
+import buildLogger, { logDestination } from "./utils/logger.js";
 
 import { connectDB, sequelize } from "./config/db.js";
+import { createGracefulShutdown } from "./gracefulShutdown.js";
 
 // ================= ROUTES =================
 import authRoutes from "./routes/auth.js";
@@ -43,7 +44,11 @@ dotenv.config();
 
 import { validateEnv } from "./env-validator.js";
 import { securityHeaders } from "./config/securityHeaders.js";
+import requestContext from "./middleware/requestContext.js";
+import { errorHandler } from "./middleware/errorMiddleware.js";
 
+import { startTokenCleanup } from "./jobs/tokenCleanup.js";
+const log = buildLogger("SERVER");
 validateEnv();
 
 const __filename = fileURLToPath(import.meta.url);
@@ -67,12 +72,15 @@ const defaultDevOrigins = [
 
 const allowedOrigins = Array.from(new Set([...envOrigins, ...defaultDevOrigins]));
 
+// Request ID first, so every response and log line has one.
+app.use(requestContext);
+
 app.use(securityHeaders());
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests without origin (Postman, mobile apps, curl)
+      // Allow requests without origin (Postman, mobile apps, curl).
       if (!origin) {
         return callback(null, true);
       }
@@ -81,21 +89,26 @@ app.use(
         return callback(null, true);
       }
 
-      // Allow any localhost/127.0.0.1 origin in development
+      // Allow localhost/127.0.0.1 origins in development.
       if (process.env.NODE_ENV !== "production") {
         if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
           return callback(null, true);
         }
       }
 
-      console.error(`❌ Blocked by CORS: ${origin}`);
-      return callback(new Error("Not allowed by CORS"));
+      log.warn("Request blocked by CORS");
+      const corsError = new Error("Not allowed by CORS");
+      corsError.status = 403;
+      corsError.expose = true;
+
+      return callback(corsError);
     },
     credentials: true,
   }),
 );
 
-// ================= STRIPE WEBHOOK (MUST BE BEFORE express.json) =================
+// ================= STRIPE WEBHOOK =================
+// These routes must be before express.json().
 app.use("/api/stripe", webhookRoutes);
 app.use("/api/payment", webhookRoutes);
 
@@ -135,47 +148,77 @@ app.use("/api/chat", chatRoutes);
 app.use("/api/assistant", assistantRoutes);
 app.use("/api/calendar", CalendarTaskRoutes);
 
-import { errorHandler, notFoundMiddleware } from "./middleware/errorMiddleware.js";
 // ================= 404 HANDLER =================
-app.use(notFoundMiddleware);
-// ================= GLOBAL ERROR HANDLER =================
+app.use((req, res) => {
+  return res.status(404).json({
+    success: false,
+    message: "Route not found",
+    requestId: req.id,
+  });
+});
+
+// ================= GLOBAL ERROR HANDLER (must be last) =================
 app.use(errorHandler);
 
 // ================= SERVER START =================
 const PORT = process.env.PORT || 5000;
 
+const SHUTDOWN_TIMEOUT = 10_000;
+let server;
+// Drain buffered Pino output before the explicit exits used by startup and shutdown.
+const exitServer = (code) => {
+  logDestination.flushSync();
+  process.exit(code);
+};
+const shutdown = createGracefulShutdown({
+  exit: exitServer,
+  getServer: () => server,
+  database: sequelize,
+  timeoutMs: SHUTDOWN_TIMEOUT,
+  logger: { log: (message) => log.info(message), error: (message) => log.error(message) },
+});
+process.once("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+process.once("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+
 const startServer = async () => {
   try {
-    console.log("[STARTING] Backend startup");
-    console.log("[CHECK] Connecting to database...");
+    log.info("Backend startup");
+    log.info("Connecting to database...");
+
     await connectDB();
-    console.log("[OK] Database connected");
 
     const isDevelopment = process.env.NODE_ENV !== "production";
     const syncOptions = isDevelopment ? { alter: true } : {};
 
     await sequelize.sync(syncOptions);
 
-    console.log(
+    log.info(
       isDevelopment
-        ? "[OK] Database schema synchronized (development auto-alter enabled)"
-        : "[OK] Database schema synchronized",
+        ? "Database schema synchronized (development auto-alter enabled)"
+        : "Database schema synchronized",
     );
 
-    const server = http.createServer(app);
+    server = http.createServer(app);
 
     server.requestTimeout = 120_000;
     server.headersTimeout = 65_000;
     server.keepAliveTimeout = 60_000;
-
-    server.listen(PORT, () => {
-      console.log(`[READY] Backend: http://localhost:${PORT}`);
-      console.log(`[INFO] Allowed frontend origins: ${allowedOrigins.join(", ")}`);
-      console.log("[INFO] Keep this terminal open. Press Ctrl+C to stop the backend.");
+    server.on("error", () => {
+      log.error("Backend HTTP server error.");
+      process.exitCode = 1;
     });
-  } catch (error) {
-    console.error("[FAILED] Backend startup failed:", error);
-    process.exit(1);
+    startTokenCleanup();
+    server.listen(PORT, () => {
+      log.info({ port: PORT }, "Backend listening");
+      log.debug({ originCount: allowedOrigins.length }, "Frontend origins configured");
+    });
+  } catch {
+    log.error("Backend startup failed");
+    exitServer(1);
   }
 };
 

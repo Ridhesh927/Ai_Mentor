@@ -17,9 +17,9 @@ import {
 import "../learning/learning-workspace.css";
 
 export default function VideoPlayer({
-    title,
+  title,
   moduleTitle,
-aiVideoUrl,
+  aiVideoUrl,
   selectedCelebrity,
   activeCaption,
   playerContainerRef,
@@ -53,15 +53,42 @@ aiVideoUrl,
     buffered: 0,
   });
   const CAPTION_PREFERENCES_KEY = "ai-mentor-caption-preferences";
-  const defaultCaptionPreferences={fontSize:100,fontFamily:"default",textColor:"#ffffff",backgroundOpacity:75};
-  const [captions,setCaptions]=useState(true);
-  const [captionPreferences,setCaptionPreferences]=useState(()=>{try{return {...defaultCaptionPreferences,...JSON.parse(localStorage.getItem(CAPTION_PREFERENCES_KEY)||"{}")} }catch{return defaultCaptionPreferences}});
+  const defaultCaptionPreferences = {
+    fontSize: 100,
+    fontFamily: "default",
+    textColor: "#ffffff",
+    backgroundOpacity: 75,
+  };
+  const [captions, setCaptions] = useState(true);
+  const [captionPreferences, setCaptionPreferences] = useState(() => {
+    try {
+      return {
+        ...defaultCaptionPreferences,
+        ...JSON.parse(localStorage.getItem(CAPTION_PREFERENCES_KEY) || "{}"),
+      };
+    } catch {
+      return defaultCaptionPreferences;
+    }
+  });
   const [controls, setControls] = useState(true);
   const [rate, setRate] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  useEffect(()=>{localStorage.setItem(CAPTION_PREFERENCES_KEY,JSON.stringify(captionPreferences))},[captionPreferences]);
-  const captionFont={default:"inherit",sans:"Arial, Helvetica, sans-serif",serif:"Georgia, 'Times New Roman', serif",mono:"Consolas, 'Courier New', monospace"}[captionPreferences.fontFamily]||"inherit";
-  const captionStyle={"--lw-caption-scale":captionPreferences.fontSize/100,"--lw-caption-font":captionFont,"--lw-caption-color":captionPreferences.textColor,"--lw-caption-background-opacity":captionPreferences.backgroundOpacity/100};
+  useEffect(() => {
+    localStorage.setItem(CAPTION_PREFERENCES_KEY, JSON.stringify(captionPreferences));
+  }, [captionPreferences]);
+  const captionFont =
+    {
+      default: "inherit",
+      sans: "Arial, Helvetica, sans-serif",
+      serif: "Georgia, 'Times New Roman', serif",
+      mono: "Consolas, 'Courier New', monospace",
+    }[captionPreferences.fontFamily] || "inherit";
+  const captionStyle = {
+    "--lw-caption-scale": captionPreferences.fontSize / 100,
+    "--lw-caption-font": captionFont,
+    "--lw-caption-color": captionPreferences.textColor,
+    "--lw-caption-background-opacity": captionPreferences.backgroundOpacity / 100,
+  };
   const timer = useRef(null);
   const source = selectedCelebrity ? aiVideoUrl : null;
   const generating = !!isAIVideoLoading && !source;
@@ -70,6 +97,16 @@ aiVideoUrl,
   const showControls = controls || !isPlaying || buffering || settingsOpen;
   const position = Math.max(0, Math.min(100, progress || 0));
   const buffered = media.source === source ? Math.max(position, media.buffered) : position;
+  const remainingTime =
+    Number.isFinite(duration) && duration > 0
+      ? Math.max(0, duration - (Number.isFinite(currentTime) ? currentTime : 0))
+      : 0;
+  const canFullscreen =
+    typeof document !== "undefined" &&
+    document.fullscreenEnabled !== false &&
+    document.webkitFullscreenEnabled !== false &&
+    document.mozFullScreenEnabled !== false &&
+    document.msFullscreenEnabled !== false;
   const reveal = () => {
     setControls(true);
     clearTimeout(timer.current);
@@ -166,9 +203,9 @@ aiVideoUrl,
         }}
         onProgress={syncBuffered}
         onWaiting={() => updateMedia({ buffering: true })}
-        onCanPlay={() => updateMedia({ buffering: false })}
-        onPlaying={() => updateMedia({ buffering: false })}
-        onLoadedData={() => updateMedia({ buffering: false })}
+        onCanPlay={() => updateMedia({ buffering: false, failed: false })}
+        onPlaying={() => updateMedia({ buffering: false, failed: false })}
+        onLoadedData={() => updateMedia({ buffering: false, failed: false })}
         onError={() => {
           if (!source) return;
           updateMedia({ buffering: false, failed: true });
@@ -222,7 +259,9 @@ aiVideoUrl,
         </div>
       )}
       {activeCaption && captions && !generating && !failed && (
-        <div className="lw-player-caption" style={captionStyle}>{activeCaption}</div>
+        <div className="lw-player-caption" style={captionStyle}>
+          {activeCaption}
+        </div>
       )}
       {!!source && !failed && (
         <div
@@ -283,8 +322,11 @@ aiVideoUrl,
                   data-shortcuts-ignore
                 />
               </div>
-              <span className="lw-player-time">
+              <span className="lw-player-time" aria-label={t("learning.player.time", "Playback time")}>
                 {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
+                {Number.isFinite(duration) && duration > 0 && (
+                  <span className="lw-player-remaining"> (-{formatTime(remainingTime)})</span>
+                )}
               </span>
             </div>
             <div className="lw-player-right">
@@ -312,15 +354,16 @@ aiVideoUrl,
                 <CaptionsGlyph active={captions} />,
                 { "aria-pressed": captions, className: "lw-captions-toggle" },
               )}
-              {control(
-                t(
-                  isFullscreen
-                    ? "learning.workspace.exit_fullscreen"
-                    : "learning.workspace.fullscreen",
-                ),
-                toggleFullscreen,
-                isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />,
-              )}
+              {canFullscreen &&
+                control(
+                  t(
+                    isFullscreen
+                      ? "learning.workspace.exit_fullscreen"
+                      : "learning.workspace.fullscreen",
+                  ),
+                  toggleFullscreen,
+                  isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />,
+                )}
             </div>
           </div>
         </div>

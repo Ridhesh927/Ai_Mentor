@@ -1,20 +1,32 @@
+import { askAssistantAI } from "../services/assistantAIService.js";
+import { buildUserContext } from "../services/contextBuilder.js";
 import User from "../models/User.js";
 import Lesson from "../models/Lesson.js";
 import Preference from "../models/Preference.js";
 import { AppError, forwardError } from "../utils/error.js";
-// import { GoogleGenAI } from "@google/genai";
 import { detectIntent } from "../services/intentService.js";
-import { buildUserContext } from "../services/contextBuilder.js";
-import { askGemini } from "../services/geminiChatService.js";
+import { normalizeHistory } from "../services/chatHistory.js";
 import { detectNavigation } from "../services/navigationService.js";
-import { APP_ROUTES } from "../services/routeMap.js";
+import buildLogger from "../utils/logger.js";
 
-// const ai = new GoogleGenAI({
-//   apiKey: process.env.GEMINI_API_KEY,
-// });
+const log = buildLogger("CHAT");
+import { APP_ROUTES } from "../services/routeMap.js";
+import { authorizeCourseAccess } from "../utils/courseAccess.js";
 
 export const getChatContext = async (req, res, next) => {
   try {
+    const rawCourseId = req.validatedQuery?.courseId ?? req.query?.courseId;
+
+    if (rawCourseId !== undefined) {
+      const access = await authorizeCourseAccess(req.user, rawCourseId);
+      if (!access.allowed) {
+        return res.status(access.status).json({
+          success: false,
+          error: access.error,
+        });
+      }
+    }
+
     const user = await User.findByPk(req.user.id);
 
     const preferences = await Preference.findOne({
@@ -36,7 +48,6 @@ export const getChatContext = async (req, res, next) => {
       preferences: preferences || {},
     });
   } catch (error) {
-    console.error(error);
     return forwardError(
       next,
       res,
@@ -47,19 +58,41 @@ export const getChatContext = async (req, res, next) => {
         [],
         error?.message || "Failed to load context",
       ),
+      error,
     );
   }
 };
 
 export const chatWithAssistant = async (req, res, next) => {
   try {
-    const { message } = req.body;
+    const { message, courseId } = req.body;
 
-    if (!message || !message.trim()) {
+    if (!message || typeof message !== "string" || !message.trim()) {
       return forwardError(
         next,
         res,
         new AppError("Message is required", 400, "BAD_REQUEST", [], "Message is required"),
+      );
+    }
+
+    let verifiedCourseId;
+    if (courseId !== undefined) {
+      const access = await authorizeCourseAccess(req.user, courseId);
+      if (!access.allowed) {
+        return res.status(access.status).json({
+          success: false,
+          error: access.error,
+        });
+      }
+      verifiedCourseId = access.courseId;
+    }
+
+    const { turns: history = [], error: historyError } = normalizeHistory(req.body.history);
+    if (historyError) {
+      return forwardError(
+        next,
+        res,
+        new AppError(historyError, 400, "BAD_REQUEST", [], historyError),
       );
     }
 
@@ -134,21 +167,6 @@ export const chatWithAssistant = async (req, res, next) => {
 
         Focus Area: ${preferences.focus_area || "Unknown"}
         `,
-      });
-    }
-
-    //recommendation
-    if (intent.type === "recommendation") {
-      const courses = user.purchasedCourses || [];
-      if (!courses.length) {
-        return res.json({
-          reply: "You are not enrolled in any courses yet.",
-        });
-      }
-
-      const course = courses[0];
-      return res.json({
-        reply: `I recommend continuing ${course.courseTitle}.`,
       });
     }
 
@@ -228,29 +246,31 @@ export const chatWithAssistant = async (req, res, next) => {
 
     const context = buildUserContext(user, preferences);
 
-    const geminiReply = await askGemini(context, message);
-
-    // Check if Gemini returned a route
-    let route = null;
-
-    const routeMatch = geminiReply.match(/ROUTE:([^\r\n]*)/i);
-
-    if (routeMatch) {
-      const requestedRoute = routeMatch[1].trim();
-      if (Object.values(APP_ROUTES).includes(requestedRoute)) {
-        route = requestedRoute;
-      }
+    const result = await askAssistantAI({
+      context,
+      message,
+      history,
+      requestId: req.id,
+      courseId: verifiedCourseId,
+      userId: req.user.id,
+    });
+    if (!result.ok) {
+      return res.json({ reply: result.message, route: null, error: result.category });
     }
+    const route =
+      result.route && Object.values(APP_ROUTES).includes(result.route) ? result.route : null;
 
-    // Remove ROUTE from visible message
-    const cleanedReply = geminiReply.replace(/ROUTE:[^\r\n]*/gi, "").trim();
-
+    const cleanedReply = result.text.trim();
     return res.json({
-      reply: cleanedReply,
+      reply:
+        cleanedReply ||
+        (route
+          ? "I can take you to that page."
+          : "I couldn't generate a response. Please try asking in a different way."),
       route,
     });
   } catch (error) {
-    console.error("CHAT ERROR:", error);
+    log.error({ err: error, requestId: req.id }, "Chat error");
 
     res.status(500).json({
       message: "Failed to process chat",

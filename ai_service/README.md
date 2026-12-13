@@ -26,6 +26,9 @@ ai_service/
 |   |-- config.py
 |   |-- graceful_server.py
 |   |-- avatar_service.py
+|   |-- voices.py
+|   |-- subtitles.py
+|   |-- job_shutdown.py
 |   |-- requirements.txt
 |   |-- .env.example
 |   `-- input/
@@ -42,8 +45,8 @@ Generated media is temporary when Cloudinary delivery succeeds. The service remo
 
 The local environment requires:
 
-- Python available through `python`
-- FFmpeg available on `PATH`
+- Python 3.11 available through `python`
+- FFmpeg and ffprobe available on `PATH`
 - Redis or Memurai listening on port `6379` for queued video generation
 - `ai_service/backend/.env` with a real `GEMINI_API_KEY`
 
@@ -70,33 +73,62 @@ To set up the complete repository, including all Node and React applications, ru
 npm run setup
 ```
 
+### Python Version
+
+The AI service requires **Python 3.11**.
+
+### Installing Dependencies
+
+The setup command `npm run setup:ai` automatically installs the AI service production dependencies.
+
+To install dependencies manually:
+
+```bash
+python -m pip install -r ai_service/backend/requirements.txt
+```
+
+To install development dependencies required for testing:
+
+```bash
+python -m pip install -r ai_service/backend/requirements-dev.txt
+```
+
 ## Configuration
 
 Create `ai_service/backend/.env` from `ai_service/backend/.env.example`.
 
-| Variable                | Requirement                                     | Behavior when unavailable                              |
-| ----------------------- | ----------------------------------------------- | ------------------------------------------------------ |
-| `GEMINI_API_KEY`        | Required                                        | Setup and AI startup fail with a clear error           |
-| `GEMINI_MODEL`          | Optional                                        | Uses the default model configured by the service       |
-| `GROQ_API_KEY`          | Optional                                        | Groq fallback is disabled                              |
-| `CLOUDINARY_CLOUD_NAME` | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete  |
-| `CLOUDINARY_API_KEY`    | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete  |
-| `CLOUDINARY_API_SECRET` | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete  |
-| `DID_API_KEY`           | Optional                                        | D-ID avatar rendering is unavailable                   |
-| `DID_API_URL`           | Optional                                        | Uses the service default when omitted                  |
-| `DID_SOURCE_URL`        | Optional                                        | D-ID rendering falls back to the local FFmpeg renderer |
-| `DID_API_URL`           | Optional                                        | Uses the service default when omitted                  |
-| `DID_SOURCE_URL`        | Optional                                        | D-ID rendering falls back to the local FFmpeg renderer |
-| `APP_ENV`               | Optional                                        | Defaults to `development`; use `production` for deployment |
-| `ALLOWED_ORIGINS`       | Required in production; optional in development | Comma-separated frontend origins; development defaults to localhost ports 5173 and 5174 |
-For production deployments, set `APP_ENV=production` and configure `ALLOWED_ORIGINS` with the exact frontend origins allowed to access the AI service. Separate multiple origins with commas, for example:
-
-```env
-APP_ENV=production
-ALLOWED_ORIGINS=https://your-student-site.com,https://your-admin-site.com
-
+| Variable                | Requirement                                     | Behavior when unavailable                                                            |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `GEMINI_API_KEY`        | Required                                        | Setup and AI startup fail with a clear error                                         |     |
+| `GROQ_API_KEY`          | Optional                                        | Groq fallback is disabled                                                            |
+| `CLOUDINARY_CLOUD_NAME` | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete                                |
+| `CLOUDINARY_API_KEY`    | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete                                |
+| `CLOUDINARY_API_SECRET` | Optional as part of the complete Cloudinary set | Cloud delivery is disabled when the set is incomplete                                |
+| `DID_API_KEY`           | Optional                                        | D-ID avatar rendering is unavailable                                                 |
+| `DID_API_URL`           | Optional                                        | Uses the service default when omitted                                                |
+| `DID_SOURCE_URL`        | Optional                                        | D-ID rendering falls back to the local FFmpeg renderer                               |
+| `AI_SERVICE_LOG_LEVEL`  | Optional                                        | Uses `INFO` by default; supports `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL` |
+| `LLM_TIMEOUT_SECONDS`   | Optional                                        | Sets the LLM call timeout in seconds; defaults to `60` when omitted                  |
+| `GEMINI_MODEL`          | Optional                                        | Uses `gemini-2.5-flash` by default for general Gemini generation                     |
+| `GEMINI_EXPLAIN_MODEL`  | Optional                                        | Uses `gemini-3.8-flash` by default for Gemini code explanations                      |
+| `GROQ_MODEL`            | Optional                                        | Uses `llama-3.3-70b-versatile` by default for general Groq generation                |
+| `GROQ_EXPLAIN_MODEL`    | Optional                                        | Uses `openai/gpt-oss-120b` by default for Groq code explanations                     |
 
 Setup output reports only variable names and `<configured>` markers. Do not commit `.env` files or share credential values.
+
+### Browser origins
+
+`CORS_ALLOWED_ORIGINS` defaults to `http://localhost:5173,http://localhost:5174` for local development.
+In production, replace the defaults with the exact frontend origins, for example
+`CORS_ALLOWED_ORIGINS=https://learn.example,https://admin.example`.
+Set the variable to an empty string to disable cross-origin browser access.
+
+Each entry must be an HTTP or HTTPS origin with an optional port. A trailing slash is accepted.
+Wildcards, user information, paths, queries and fragments prevent startup.
+
+The service allows cross-origin `GET`, `POST` and `HEAD` requests with `Authorization` and `Content-Type`.
+Cross-origin cookies are disabled. Protected endpoints still require OAuth2 bearer tokens.
+Keep service keys on the server.
 
 ### Celebrity source videos
 
@@ -135,15 +167,62 @@ For direct debugging only, the underlying entry point is `ai_service/backend/gra
 | ------ | ------------------------------- | ---------------------------------------------------------------- |
 | `GET`  | `/`                             | Basic service response used for readiness checks                 |
 | `POST` | `/generate`                     | Queue lesson script, narration, video, and subtitle generation   |
+| `POST` | `/generate-quiz`                | Generate a multiple-choice quiz from lesson text                 |
+| `POST` | `/explain-code`                 | Explain, debug, or optimize submitted code                       |
 | `GET`  | `/status/{job_id}`              | Return generation status and generated asset metadata            |
 | `GET`  | `/transcript/{filename}`        | Return a generated transcript                                    |
 | `POST` | `/generate-syllabus`            | Generate a structured course syllabus                            |
 | `POST` | `/generate-flashcards`          | Generate study flashcards from a lesson transcript               |
+| `POST` | `/chunk-text`                   | Preview structure-aware chunks for submitted document text       |
 | `GET`  | `/voices`                       | Return available narration voices                                |
 | `GET`  | `/video-stream/{filename}`      | Serve a local generated video when cloud delivery is unavailable |
 | `GET`  | `/transcript-stream/{filename}` | Serve a local transcript file                                    |
 
 Use the running service's FastAPI documentation for the current request and response schemas.
+
+The authenticated user API also exposes `POST /api/ai/chunk-text`, which proxies document text to the AI service and returns chunk metadata for testing. This preview endpoint does not save documents or create embeddings.
+### Generated Video and Transcript Streaming
+
+The FastAPI service provides two routes for accessing generated media files.
+
+| Method | Route | Description |
+|---|---|---|
+| GET | `/video-stream/{filename}` | Serves generated videos and locally available subtitle files. |
+| GET | `/transcript-stream/{filename}` | Serves generated transcript text files. |
+
+#### Video Streaming
+
+The `/video-stream` route serves files from the video output directory. Generated videos are uploaded to Cloudinary when cloud delivery is available. If the upload fails, the local video remains available through this route.
+
+#### Transcript Streaming
+
+The `/transcript-stream` route serves generated transcript files from the text output directory. Transcript files are retained by the generation pipeline and can be accessed through this route when available locally.
+
+#### Authentication
+
+Both routes are protected by the FastAPI OAuth2 middleware.
+
+- Requests require an `Authorization: Bearer <access-token>` header.
+- The required scope defaults to `ai:access`.
+- Missing or invalid tokens return HTTP 401.
+- Tokens without the required scope return HTTP 403.
+
+#### File Availability and Missing Files
+
+- The requested file must exist in the corresponding output directory.
+- If a file is unavailable, the route returns HTTP 404.
+- Local video files may be removed after successful Cloudinary upload.
+- Transcript files are retained by the current generation pipeline.
+
+#### Temporary File Lifecycle and Cleanup
+
+Generated media is stored locally during processing.
+
+- Transcript text files are retained.
+- Audio files are removed after successful video upload.
+- Local video files are removed after successful video upload.
+- Subtitle files are removed individually after successful upload.
+- If video upload fails, local media files are retained for fallback delivery.
 
 ### Filtering voices
 
@@ -178,6 +257,27 @@ curl "http://localhost:8000/voices?language=English&gender=Female"
 
 The Node.js backend uses Redis or Memurai to queue and track video-generation work.
 
+## Logging and sensitive data
+
+The AI service uses Python's standard logging system. Configure logging verbosity through the `AI_SERVICE_LOG_LEVEL` environment variable in the AI service environment. The default level is `INFO`.
+
+For example, add the following to `ai_service/backend/.env`:
+
+```env
+AI_SERVICE_LOG_LEVEL=INFO
+```
+
+Supported levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`.
+
+### Logging safety
+
+- Do not log full request payloads, user learning preferences, generated lesson scripts, or other user-provided content.
+- Do not log raw provider exception messages, which may contain request or response data.
+- Prefer safe operational metadata, such as job identifiers, provider names, processing stages, statuses, and word counts.
+- Keep failure messages generic; do not expose internal exception details to API clients.
+- Review both log messages and their metadata for sensitive values when adding logging statements.
+- Add log-capture regression tests when changing logging or error handling.
+
 ## Testing
 
 Run the focused AI-service tests from the repository root with the isolated environment:
@@ -194,7 +294,7 @@ For API exploration, start the service and open the FastAPI documentation at `ht
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | AI environment file is missing         | Copy `ai_service/backend/.env.example` to `ai_service/backend/.env`, add `GEMINI_API_KEY`, then run `npm run setup:ai` |
 | `GEMINI_API_KEY` is not configured     | Add a real Gemini key without sharing it, then rerun setup                                                             |
-| FFmpeg is unavailable                  | Install FFmpeg, ensure it is on `PATH`, restart the terminal, and run `npm run setup:ai`                               |
+| FFmpeg or ffprobe is unavailable       | Install FFmpeg (includes ffprobe), ensure both are on `PATH`, restart the terminal, and run `npm run setup:ai`         |
 | Redis or Memurai warning               | Start a Redis-compatible service on port `6379`; queued video generation requires it                                   |
 | D-ID configuration is missing          | The service uses the local FFmpeg fallback renderer                                                                    |
 | Cloudinary configuration is incomplete | Cloud delivery is disabled and the supported local delivery path is used                                               |

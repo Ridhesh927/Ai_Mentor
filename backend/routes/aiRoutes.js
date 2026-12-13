@@ -1,38 +1,173 @@
+import buildLogger from "../utils/logger.js";
 import AIVideo from "../models/AIVideo.js";
 import express from "express";
 import { protect } from "../middleware/authMiddleware.js";
 import validate from "../middleware/validate.js";
-import { generateVideoSchema, explainCodeSchema } from "../schemas/aiSchema.js";
-import { aiVideoLimiter } from "../middleware/rateLimiter.js";
+import { generateVideoSchema, explainCodeSchema, chunkTextSchema } from "../schemas/aiSchema.js";
 import { getCourseAndLessonTitles } from "../controllers/courseController.js";
 import Preferences from "../models/Preference.js";
 import { getVideoQueue } from "../queues/videoQueue.js";
+import { videoGenerationLimiter } from "../middleware/aiRateLimiter.js";
+import { hasCourseEntitlement } from "../utils/courseAccess.js";
 import { Op } from "sequelize";
 import dotenv from "dotenv";
+import { getAIServiceHeaders } from "../utils/aiService.js";
 dotenv.config();
 
+const log = buildLogger("AI");
 const router = express.Router();
 
-const hasCourseAccess = (user, courseId) => {
-  if (!user) return false;
-  if (user.role === "admin" || user.role === "superadmin") return true;
-  return (user.purchasedCourses || []).some(
-    (course) => Number(course.courseId) === Number(courseId),
-  );
+export const tryServeCompletedVideo = async (aiVideo, res) => {
+  if (!aiVideo) return false;
+
+  // Return a valid completed Cloudinary cache immediately.
+  if ((aiVideo.status === "completed" || !aiVideo.status) && aiVideo.videoUrl) {
+    let parsedUrl;
+
+    try {
+      parsedUrl = new URL(aiVideo.videoUrl);
+    } catch {
+      parsedUrl = null;
+    }
+
+    if (
+      parsedUrl &&
+      parsedUrl.protocol === "https:" &&
+      parsedUrl.hostname.endsWith("res.cloudinary.com")
+    ) {
+      res.json({
+        videoUrl: aiVideo.videoUrl,
+        transcriptName: aiVideo.transcriptName,
+        jobId: aiVideo.jobId,
+        meta: aiVideo.meta,
+        cached: true,
+      });
+      return true;
+    }
+
+    // Verify a local video only when a URL exists.
+    if (aiVideo.videoUrl.trim()) {
+      const filename = aiVideo.videoUrl.split("/").pop();
+
+      try {
+        const check = await fetch(
+          `${process.env.AI_SERVICE_URL}/video-stream/${encodeURIComponent(filename)}`,
+          { method: "HEAD", headers: getAIServiceHeaders() },
+        );
+
+        if (check.ok) {
+          res.json({
+            videoUrl: aiVideo.videoUrl,
+            transcriptName: aiVideo.transcriptName,
+            jobId: aiVideo.jobId,
+            meta: aiVideo.meta,
+            cached: true,
+          });
+          return true;
+        }
+      } catch (err) {
+        log.warn({ err }, "Cached video verification failed");
+      }
+    }
+  }
+
+  return false;
+};
+
+export const tryServeExistingVideo = async (aiVideo, res, req = null) => {
+  if (!aiVideo) return false;
+
+  // Serve completed video to any authorized learner
+  if (await tryServeCompletedVideo(aiVideo, res)) {
+    return true;
+  }
+
+  // Handle in-progress generation
+  if (["pending", "processing"].includes(aiVideo.status)) {
+    const isOwner = req?.user && aiVideo.userId && String(aiVideo.userId) === String(req.user.id);
+    const isAdmin = req?.user && (req.user.role === "admin" || req.user.role === "superadmin");
+
+    if (!req || isOwner || isAdmin) {
+      res.json({
+        jobId: aiVideo.id,
+        status: "processing",
+        message: "Video generation is already in progress",
+      });
+    } else {
+      // In-flight job is private to requester: inform another learner without exposing private jobId
+      res.json({
+        status: "processing",
+        message: "Video generation is already in progress",
+      });
+    }
+    return true;
+  }
+
+  return false;
+};
+
+export const serveCachedVideo = async (req, res, next) => {
+  try {
+    const { courseId, lessonId, celebrity } = req.body;
+
+    // 🔐 Check purchase
+    if (!hasCourseEntitlement(req.user, courseId)) {
+      return res.status(403).json({
+        success: false,
+        error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
+      });
+    }
+
+    const key = {
+      courseId: Number(courseId),
+      lessonId: Number(lessonId),
+      celebrity: String(celebrity).toLowerCase(),
+    };
+
+    const aiVideo = await AIVideo.findOne({ where: key });
+    if (!aiVideo) {
+      return next();
+    }
+
+    // 1. Shared course-video cache: completed videos are accessible to any enrolled learner
+    if (await tryServeCompletedVideo(aiVideo, res)) {
+      return;
+    }
+
+    // 2. Private in-flight generation: only return to owner or admin before the rate limiter.
+    // Another learner must NOT get another learner's private in-flight job from the cache-before-limiter path.
+    const isOwner = req.user && aiVideo.userId && String(aiVideo.userId) === String(req.user.id);
+    const isAdmin = req.user && (req.user.role === "admin" || req.user.role === "superadmin");
+
+    if (["pending", "processing"].includes(aiVideo.status) && (isOwner || isAdmin)) {
+      return res.json({
+        jobId: aiVideo.id,
+        status: "processing",
+        message: "Video generation is already in progress",
+      });
+    }
+
+    // Cache miss or another learner's private in-flight job: pass to rate limiter and generation handler
+    return next();
+  } catch (err) {
+    log.error({ err }, "AI video cache lookup failed");
+    return res.status(500).json({ message: "Failed to check AI video cache" });
+  }
 };
 
 router.post(
   "/generate-video",
   protect,
-  aiVideoLimiter,
   validate(generateVideoSchema),
+  serveCachedVideo,
+  videoGenerationLimiter,
   async (req, res) => {
     let aiVideo;
 
     try {
       const { courseId, lessonId, celebrity, voice_id, speech_rate, speech_pitch } = req.body;
 
-      if (!hasCourseAccess(req.user, courseId)) {
+      if (!hasCourseEntitlement(req.user, courseId)) {
         return res.status(403).json({
           success: false,
           error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
@@ -45,14 +180,24 @@ router.post(
         celebrity: String(celebrity).toLowerCase(),
       };
 
-      const sendProcessing = (record, message = "Video generation is already in progress") =>
-        res.json({
-          jobId: record.id,
+      const sendProcessing = (record, message = "Video generation is already in progress") => {
+        const isOwner = req.user && record.userId && String(record.userId) === String(req.user.id);
+        const isAdmin = req.user && (req.user.role === "admin" || req.user.role === "superadmin");
+        if (isOwner || isAdmin) {
+          return res.json({
+            jobId: record.id,
+            status: "processing",
+            message,
+          });
+        }
+        return res.json({
           status: "processing",
           message,
         });
+      };
 
       const resetVideoFields = {
+        userId: req.user.id,
         videoUrl: "",
         transcriptName: "",
         jobId: null,
@@ -77,58 +222,8 @@ router.post(
 
       aiVideo = await AIVideo.findOne({ where: key });
 
-      // Never delete or replace a record whose generation is in progress.
-      if (aiVideo && ["pending", "processing"].includes(aiVideo.status)) {
-        return sendProcessing(aiVideo);
-      }
-
-      // Return a valid completed Cloudinary cache immediately.
-      if (aiVideo?.status === "completed" && aiVideo.videoUrl) {
-        let parsedUrl;
-
-        try {
-          parsedUrl = new URL(aiVideo.videoUrl);
-        } catch {
-          parsedUrl = null;
-        }
-
-        if (
-          parsedUrl &&
-          parsedUrl.protocol === "https:" &&
-          parsedUrl.hostname.endsWith("res.cloudinary.com")
-        ) {
-          return res.json({
-            videoUrl: aiVideo.videoUrl,
-            transcriptName: aiVideo.transcriptName,
-            jobId: aiVideo.jobId,
-            meta: aiVideo.meta,
-            cached: true,
-          });
-        }
-
-        // Verify a local video only when a URL exists.
-        if (aiVideo.videoUrl.trim()) {
-          const filename = aiVideo.videoUrl.split("/").pop();
-
-          try {
-            const check = await fetch(
-              `${process.env.AI_SERVICE_URL}/video-stream/${encodeURIComponent(filename)}`,
-              { method: "HEAD" },
-            );
-
-            if (check.ok) {
-              return res.json({
-                videoUrl: aiVideo.videoUrl,
-                transcriptName: aiVideo.transcriptName,
-                jobId: aiVideo.jobId,
-                meta: aiVideo.meta,
-                cached: true,
-              });
-            }
-          } catch (error) {
-            console.warn("Cached video verification failed:", error.message);
-          }
-        }
+      if (aiVideo && (await tryServeExistingVideo(aiVideo, res, req))) {
+        return;
       }
 
       const titles = await getCourseAndLessonTitles(courseId, lessonId);
@@ -169,6 +264,7 @@ router.post(
         try {
           aiVideo = await AIVideo.create({
             ...key,
+            userId: req.user.id,
             videoUrl: "",
             transcriptName: "",
             status: "pending",
@@ -185,34 +281,8 @@ router.post(
             throw error;
           }
 
-          if (["pending", "processing"].includes(aiVideo.status)) {
-            return sendProcessing(aiVideo);
-          }
-
-          if (aiVideo.status === "completed" && aiVideo.videoUrl) {
-            let parsedUrl;
-
-            try {
-              parsedUrl = new URL(aiVideo.videoUrl);
-            } catch {
-              parsedUrl = null;
-            }
-
-            if (
-              parsedUrl &&
-              parsedUrl.protocol === "https:" &&
-              parsedUrl.hostname.endsWith("res.cloudinary.com")
-            ) {
-              return res.json({
-                videoUrl: aiVideo.videoUrl,
-                transcriptName: aiVideo.transcriptName,
-                jobId: aiVideo.jobId,
-                meta: aiVideo.meta,
-                cached: true,
-              });
-            }
-
-            return sendProcessing(aiVideo, "An existing video record was found");
+          if (await tryServeExistingVideo(aiVideo, res, req)) {
+            return;
           }
 
           const claimed = await claimExistingVideo(aiVideo);
@@ -223,12 +293,7 @@ router.post(
             }
 
             return res.status(409).json({
-              success: false,
-              error: {
-                code: "CONFLICT",
-                message: "Video generation state changed. Please retry.",
-                details: [],
-              },
+              message: "Video generation state changed. Please retry.",
             });
           }
         }
@@ -256,7 +321,7 @@ router.post(
           },
         );
 
-        console.log(`Job added to queue: ${job.id}, DB ID: ${aiVideo.id}`);
+        log.info({ jobId: job.id, videoId: aiVideo.id }, "Video job queued");
 
         return res.json({
           jobId: aiVideo.id,
@@ -264,19 +329,18 @@ router.post(
           message: "Video generation started",
         });
       } catch (queueError) {
-        await aiVideo.update({
-          status: "failed",
-          error: queueError.message,
-        });
+        if (aiVideo?.update) {
+          await aiVideo.update({
+            status: "failed",
+            error: "Video generation job could not be queued",
+          });
+        }
 
         throw queueError;
       }
-    } catch (error) {
-      console.error("AI GENERATE ERROR:", error);
-      return res.status(500).json({
-        success: false,
-        error: { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error", details: [] },
-      });
+    } catch (err) {
+      log.error({ err }, "Video generation request failed");
+      return res.status(500).json({ message: "Failed to generate AI video" });
     }
   },
 );
@@ -299,7 +363,7 @@ router.get("/transcript/:filename", protect, async (req, res) => {
       });
     }
 
-    if (!hasCourseAccess(req.user, cachedVideo.courseId)) {
+    if (!hasCourseEntitlement(req.user, cachedVideo.courseId)) {
       return res.status(403).json({
         success: false,
         error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
@@ -308,13 +372,13 @@ router.get("/transcript/:filename", protect, async (req, res) => {
 
     if (cachedVideo.transcript) {
       if (process.env.NODE_ENV !== "test") {
-        console.log("[AI] Serving cached transcript for:", filename);
+        log.debug("Serving cached transcript");
       }
       return res.json({ content: cachedVideo.transcript });
     }
 
     const pythonTranscriptUrl = `${process.env.AI_SERVICE_URL}/transcript/${filename}`;
-    const response = await fetch(pythonTranscriptUrl);
+    const response = await fetch(pythonTranscriptUrl, { headers: getAIServiceHeaders() });
 
     if (!response.ok) {
       return res.status(404).json({
@@ -329,13 +393,13 @@ router.get("/transcript/:filename", protect, async (req, res) => {
     cachedVideo.transcript = data.content;
     await cachedVideo.save();
     if (process.env.NODE_ENV !== "test") {
-      console.log("[AI] Transcript cached for:", filename);
+      log.debug("Transcript cached");
     }
 
     res.json(data);
   } catch (error) {
     if (process.env.NODE_ENV !== "test") {
-      console.error("[AI] Transcript Proxy Error:", error.message);
+      log.error({ err: error }, "[AI] Transcript Proxy Error");
     }
     return res.status(500).json({
       success: false,
@@ -352,33 +416,31 @@ router.get("/status/:jobId", protect, async (req, res) => {
     const videoJob = await AIVideo.findOne({ where: { id: jobId } });
 
     if (!videoJob) {
-      return res.status(404).json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Video job not found", details: [] },
-      });
+      return res.status(404).json({ status: "not_found" });
     }
 
     // Enforce course entitlement before returning video status or URLs
-    if (!hasCourseAccess(req.user, videoJob.courseId)) {
+    if (!hasCourseEntitlement(req.user, videoJob.courseId)) {
       return res.status(403).json({
         success: false,
         error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
       });
     }
 
-    // Enforce course entitlement before returning video status or URLs
-    if (!hasCourseAccess(req.user, videoJob.courseId)) {
-      return res.status(403).json({
-        success: false,
-        error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
-      });
-    }
+    const isAdmin = req.user && (req.user.role === "admin" || req.user.role === "superadmin");
 
-    if (videoJob.status === "failed") {
-      return res.json({ status: "failed", error: videoJob.error });
-    }
-
+    // 1. Shared course-video cache authorization:
+    // If the video is completed and has a videoUrl, it is a shared course asset.
+    // Any learner enrolled in this course, the creator, or an admin can access it.
     if (videoJob.status === "completed" && videoJob.videoUrl) {
+      const isEnrolled = (req.user?.purchasedCourses || []).some(
+        (c) => Number(c.courseId) === Number(videoJob.courseId),
+      );
+
+      if (!isAdmin && videoJob.userId !== req.user.id && !isEnrolled) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
       return res.json({
         status: "ready",
         cloudinary_url: videoJob.videoUrl,
@@ -386,6 +448,18 @@ router.get("/status/:jobId", protect, async (req, res) => {
         jobId: jobId, // return same ID to frontend
         meta: videoJob.meta,
       });
+    }
+
+    // 2. In-flight (pending / processing) and failed generation requests:
+    // These represent private generation requests.
+    // Only the verified job owner or an authorized administrator may view in-flight status or poll.
+    // For legacy/ownerless records (userId === null), normal users fail closed (403), while admins can access.
+    if (!isAdmin && (!videoJob.userId || videoJob.userId !== req.user.id)) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
+    if (videoJob.status === "failed") {
+      return res.json({ status: "failed", error: videoJob.error || "Video generation failed" });
     }
 
     if (videoJob.status === "pending") {
@@ -398,7 +472,9 @@ router.get("/status/:jobId", protect, async (req, res) => {
     }
 
     // Poll Python service using the python jobId
-    const response = await fetch(`${process.env.AI_SERVICE_URL}/status/${videoJob.jobId}`);
+    const response = await fetch(`${process.env.AI_SERVICE_URL}/status/${videoJob.jobId}`, {
+      headers: getAIServiceHeaders(),
+    });
 
     if (!response.ok) {
       return res.json({ status: "processing" });
@@ -406,29 +482,64 @@ router.get("/status/:jobId", protect, async (req, res) => {
 
     const data = await response.json();
 
-    // Persist ready results by the database record ID. The Python job ID is only
-    // used for polling the AI service and must never be used as the DB identity.
-    if (data.status === "ready" && data.local_video_url) {
-      data.local_video_url = `/api/ai/video/${videoJob.courseId}/${jobId}.mp4`;
+    // Persist ready results by the database record ID.
+    if (data.status === "ready" && data.local_video_url && videoJob) {
+      const filename = data.local_video_url.split("/").pop();
+      data.local_video_url = `/api/ai/video/${videoJob.courseId}/${filename}`;
     }
 
-    if (data.status === "ready" && (data.cloudinary_url || data.local_video_url)) {
-      try {
-        await videoJob.update({
-          videoUrl: data.cloudinary_url || data.local_video_url,
-          status: "completed",
-          meta: data.meta,
-          transcriptName: data.transcript_name || data.text_file || videoJob.transcriptName,
+    const updateWhere = isAdmin ? { id: jobId } : { id: jobId, userId: req.user.id };
+
+    if (data.status === "ready") {
+      const completedVideoUrl = data.cloudinary_url || data.local_video_url;
+
+      if (!completedVideoUrl) {
+        log.error("AI service reported ready without video output");
+        return res.status(502).json({
+          status: "error",
+          error: "AI service reported ready without video output",
         });
-        console.log(`☁️ AIVideo DB updated for DB ID: ${jobId}`);
-      } catch (dbErr) {
-        console.error("⚠️ Failed to update AIVideo ready result:", dbErr.message);
+      }
+
+      try {
+        const [affectedRows] = await AIVideo.update(
+          {
+            videoUrl: completedVideoUrl,
+            status: "completed",
+            meta: data.meta || null,
+            transcriptName:
+              data.transcript_name || data.text_file || videoJob.transcriptName || null,
+          },
+          { where: updateWhere },
+        );
+
+        if (affectedRows === 0) {
+          log.warn("Zero rows updated for ready AIVideo id");
+          return res.status(403).json({
+            error: "Failed to update status: unauthorized or record not found",
+          });
+        }
+      } catch (err) {
+        log.error({ err }, "Failed to update AIVideo ready result");
+        return res.status(500).json({ status: "error", error: "Database update failed" });
       }
     } else if (data.status === "failed") {
-      await AIVideo.update(
-        { status: "failed", error: "Failed in AI service" },
-        { where: { id: jobId } },
-      );
+      try {
+        const [affectedRows] = await AIVideo.update(
+          { status: "failed", error: "Video generation failed in AI service" },
+          { where: updateWhere },
+        );
+
+        if (affectedRows === 0) {
+          log.warn("Zero rows updated for failed AIVideo id");
+          return res.status(403).json({
+            error: "Failed to update status: unauthorized or record not found",
+          });
+        }
+      } catch (err) {
+        log.error({ err }, "Failed to update AIVideo with failure status");
+        return res.status(500).json({ status: "error", error: "Database update failed" });
+      }
     }
 
     data.jobId = jobId; // ensure frontend gets our DB id, not python id
@@ -436,12 +547,9 @@ router.get("/status/:jobId", protect, async (req, res) => {
       data.transcript_name || data.text_file || videoJob.transcriptName || null;
 
     res.json(data);
-  } catch (error) {
-    console.error("❌ Status Proxy Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error", details: [] },
-    });
+  } catch (err) {
+    log.error({ err }, "Status proxy error");
+    res.status(500).json({ status: "error" });
   }
 });
 
@@ -454,27 +562,22 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
     const numericCourseId = Number(courseId);
 
     if (!Number.isInteger(numericCourseId)) {
-      return res.status(404).json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Video not found", details: [] },
-      });
+      return res.status(404).json({ error: "Video not found" });
     }
 
-    // 🔐 The user must be enrolled in the course named in the URL (or admin)
-    if (!hasCourseAccess(req.user, numericCourseId)) {
-      return res.status(403).json({
-        success: false,
-        error: { code: "FORBIDDEN", message: "Course not purchased", details: [] },
-      });
+    // 🔐 The user must be enrolled in the course named in the URL
+    const isEnrolled = (req.user.purchasedCourses || []).some(
+      (c) => Number(c.courseId) === numericCourseId,
+    );
+
+    if (!isEnrolled) {
+      return res.status(403).json({ error: "Course not purchased" });
     }
 
     // 🎯 The AI service names each video "<jobId>.mp4". Only serve a file that
     // belongs to an AIVideo record of *this* course; anything else is a 404.
     if (!filename.endsWith(".mp4")) {
-      return res.status(404).json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Video not found", details: [] },
-      });
+      return res.status(404).json({ error: "Video not found" });
     }
 
     // The frontend sends <aiVideo.id>.mp4
@@ -484,16 +587,13 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
     });
 
     if (!video || !video.jobId) {
-      return res.status(404).json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Video not found", details: [] },
-      });
+      return res.status(404).json({ error: "Video not found" });
     }
 
-    // Python service expects &lt;pythonJobId&gt;.mp4
+    // Python service expects <pythonJobId>.mp4
     const pythonFilename = `${video.jobId}.mp4`;
     const pythonVideoUrl = `${process.env.AI_SERVICE_URL}/video-stream/${encodeURIComponent(pythonFilename)}`;
-    const requestHeaders = {};
+    const requestHeaders = { ...getAIServiceHeaders() };
     if (req.headers.range) {
       requestHeaders.Range = req.headers.range;
     }
@@ -504,8 +604,7 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
 
     if (!response.ok) {
       return res.status(404).json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Video not found in AI service", details: [] },
+        error: "Video not found in AI service",
       });
     }
 
@@ -524,21 +623,52 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
 
     if (!response.body) {
       return res.status(502).json({
-        success: false,
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Empty video response from AI service",
-          details: [],
-        },
+        error: "Empty video response from AI service",
       });
     }
     const { Readable } = await import("node:stream");
     Readable.fromWeb(response.body).pipe(res);
   } catch (error) {
-    console.error("❌ Proxy Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error", details: [] },
+    log.error({ err: error }, "Video proxy error");
+    res.status(500).json({
+      error: "Failed to load video via proxy",
+    });
+  }
+});
+
+router.post("/chunk-text", protect, validate(chunkTextSchema), async (req, res) => {
+  const serviceUrl = process.env.AI_SERVICE_URL;
+  const serviceKey = process.env.AI_SERVICE_KEY;
+
+  if (!serviceUrl || !serviceKey) {
+    return res.status(503).json({
+      message: "Text chunking service is not configured",
+    });
+  }
+
+  try {
+    const response = await fetch(`${serviceUrl.replace(/\/+$/, "")}/chunk-text`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-service-key": serviceKey,
+      },
+      body: JSON.stringify(req.body),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (!response.ok) {
+      return res.status(response.status === 413 ? 413 : 502).json({
+        message: "Text chunking service failed to process the document",
+      });
+    }
+
+    return res.json(await response.json());
+  } catch (error) {
+    log.error({ err: error }, "AI text chunking error");
+
+    return res.status(502).json({
+      message: "Unable to chunk this document right now",
     });
   }
 });
@@ -549,6 +679,7 @@ router.post("/explain-code", protect, validate(explainCodeSchema), async (req, r
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...getAIServiceHeaders(),
       },
       body: JSON.stringify(req.body),
       signal: AbortSignal.timeout(60000),
@@ -556,26 +687,20 @@ router.post("/explain-code", protect, validate(explainCodeSchema), async (req, r
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("AI code explanation failed:", errorText);
+      log.error("AI code explanation service returned an error.");
 
       return res.status(502).json({
-        success: false,
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "AI code explanation service failed",
-          details: [],
-        },
+        message: "AI code explanation service failed",
       });
     }
 
     const data = await response.json();
     return res.json(data);
   } catch (error) {
-    console.error("AI code explanation error:", error);
+    log.error({ err: error }, "AI code explanation request failed.");
 
     return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error", details: [] },
+      message: "Unable to explain or debug code right now",
     });
   }
 });
@@ -584,16 +709,15 @@ router.post("/explain-code", protect, validate(explainCodeSchema), async (req, r
 // ----------------------------------------------------
 router.get("/voices", protect, async (req, res) => {
   try {
-    const response = await fetch(`${process.env.AI_SERVICE_URL}/voices`);
+    const response = await fetch(`${process.env.AI_SERVICE_URL}/voices`, {
+      headers: getAIServiceHeaders(),
+    });
     if (!response.ok) throw new Error("Failed to fetch voices");
     const data = await response.json();
     res.json(data);
   } catch (error) {
-    console.error("❌ Voices Proxy Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error", details: [] },
-    });
+    log.error({ err: error }, "Voices proxy request failed.");
+    res.status(500).json({ error: "Failed to fetch voices" });
   }
 });
 

@@ -23,21 +23,97 @@ all five for the full product.
 
 ## 1. Prerequisites
 
-Check these before you begin.
+Check the prerequisites for the application you want to work on before starting development.
 
 | Requirement                            | How to check                              | Where to get it                                                                                    |
 | -------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| **Node.js 18+**                        | `node -v`                                 | https://nodejs.org                                                                                 |
+| **Node.js 22.13+**                     | `node -v`                                 | https://nodejs.org                                                                                 |
 | **npm**                                | `npm -v`                                  | Comes with Node                                                                                    |
 | **Python 3.10+**                       | `python --version` or `python3 --version` | https://python.org — on Windows, tick **Add Python to PATH** during install                        |
 | **PostgreSQL 14+** _or_ a Neon account | `psql --version`                          | https://postgresql.org or https://neon.tech                                                        |
 | **FFmpeg**                             | `ffmpeg -version`                         | Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg` |
 | **Git**                                | `git --version`                           | https://git-scm.com                                                                                |
 
-> **FFmpeg is required.** Without it the AI video service cannot merge audio
-> and video. Restart your terminal after installing it.
+> `npm run setup` checks for Node.js, npm, Python and FFmpeg for every contributor, and needs `ai_service/backend/.env` with a Gemini API key, even if you only work on one application.
 
----
+| Application    | Port | Connects to                          |
+| -------------- | ---- | ------------------------------------ |
+| BACKEND        | 5000 | PostgreSQL, Redis, AI SERVICE        |
+| FRONTEND       | 5173 | BACKEND                              |
+| BACKEND ADMIN  | 5001 | Same PostgreSQL database, AI SERVICE |
+| FRONTEND ADMIN | 5174 | BACKEND ADMIN                        |
+| AI SERVICE     | 8000 | Used by BACKEND and BACKEND ADMIN    |
+
+### BACKEND
+
+| Requirement                    | How to check     |
+| ------------------------------ | ---------------- |
+| Node.js 20.19+ or 22.12+       | `node -v`        |
+| npm                            | `npm -v`         |
+| PostgreSQL 15+ or Neon account | `psql --version` |
+| Git                            | `git --version`  |
+
+**Required to start:** a reachable PostgreSQL database.
+
+**Only for specific features** (the server starts without them):
+
+- Redis or Memurai on port `6379` for queued video generation (`redis-cli --version`)
+- AI SERVICE running, for AI lesson videos
+- Gemini API key, for the AI chat feature
+- Cloudinary, SMTP, Firebase, Stripe and Razorpay accounts, for uploads, emails, Google login and payments
+
+### FRONTEND
+
+| Requirement                 | How to check                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| Node.js 20.19+ or 22.12+    | `node -v`                                                                                    |
+| npm                         | `npm -v`                                                                                     |
+| BACKEND started (port 5000) | Open http://localhost:5000/health/live. If BACKEND is running, it shows `{"status":"alive"}` |
+| Firebase web app            | Needed to start the dev server                                                               |
+
+**Only for specific features:** Stripe and Razorpay public keys, for checkout.
+
+### BACKEND ADMIN
+
+| Requirement                         | How to check     |
+| ----------------------------------- | ---------------- |
+| Node.js 20.19+ or 22.12+            | `node -v`        |
+| npm                                 | `npm -v`         |
+| Same PostgreSQL database as BACKEND | `psql --version` |
+| Git                                 | `git --version`  |
+
+**Required to start:** a reachable PostgreSQL database. Start BACKEND first so the tables exist.
+
+**Only for specific features:** AI SERVICE running, for syllabus generation.
+
+BACKEND ADMIN does not need Redis, Stripe, Razorpay, Firebase, Cloudinary or SMTP.
+
+### FRONTEND ADMIN
+
+| Requirement                       | How to check                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Node.js 20.19+ or 22.12+          | `node -v`                                                                                          |
+| npm                               | `npm -v`                                                                                           |
+| BACKEND ADMIN started (port 5001) | Open http://localhost:5001/health/live. If BACKEND ADMIN is running, it shows `{"status":"alive"}` |
+
+### AI SERVICE
+
+| Requirement                          | How to check                |
+| ------------------------------------ | --------------------------- |
+| Python 3.11+ (available as `python`) | `python --version`          |
+| FFmpeg                               | `ffmpeg -version`           |
+| Git                                  | `git --version`             |
+| Gemini API key                       | Required by `npm run setup` |
+
+**Required to start:** FFmpeg. The service stops at startup without it.
+
+**Only for specific features:**
+
+- Groq API key, as a backup AI provider
+- Cloudinary account (all three values together), for cloud video storage
+- D-ID account, for avatar videos (the local FFmpeg renderer is used without it)
+
+Node.js and npm are needed only to run the root commands.
 
 ## 2. Get the code
 
@@ -196,14 +272,39 @@ VITE_API_BASE_URL=http://localhost:5001
 
 ### 5.5 `ai_service/backend/.env`
 
-| Variable                                                               | Requirement                | Behavior when missing                                               |
-| ---------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------- |
-| `GEMINI_API_KEY`                                                       | Required                   | `npm run setup` and `npm run setup:ai` stop with a clear error      |
-| `GROQ_API_KEY`                                                         | Optional                   | Groq fallback is disabled; Gemini remains available                 |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional as a complete set | Cloud delivery is disabled and the supported local fallback is used |
-| `DID_API_KEY`, `DID_SOURCE_URL`                                        | Optional                   | D-ID rendering is skipped and FFmpeg fallback is used               |
+| Variable                   | Service                         | Requirement                                                        | Default / example                       | Secret? | Purpose                                    |
+| -------------------------- | ------------------------------- | ------------------------------------------------------------------ | --------------------------------------- | ------- | ------------------------------------------ |
+| `GEMINI_API_KEY`           | AI Service                      | Required                                                           | No default                              | Yes     | Required Gemini provider credential        |
+| `GEMINI_MODEL`             | AI Service                      | Optional                                                           | `gemini-2.5-flash`                      | No      | Main Gemini model                          |
+| `GEMINI_EXPLAIN_MODEL`     | AI Service                      | Optional                                                           | `gemini-3.8-flash`                      | No      | Explanation model                          |
+| `GROQ_API_KEY`             | AI Service                      | Optional                                                           | Not set                                 | Yes     | Enables Groq provider when configured      |
+| `GROQ_MODEL`               | AI Service                      | Optional                                                           | `llama-3.3-70b-versatile`               | No      | Groq main model                            |
+| `GROQ_EXPLAIN_MODEL`       | AI Service                      | Optional                                                           | `openai/gpt-oss-120b` in runtime config | No      | Groq explanation model                     |
+| `CLOUDINARY_CLOUD_NAME`    | AI Service                      | Optional as a complete set                                         | Not set                                 | No      | Cloudinary account name                    |
+| `CLOUDINARY_API_KEY`       | AI Service                      | Optional as a complete set                                         | Not set                                 | Yes     | Cloudinary credential                      |
+| `CLOUDINARY_API_SECRET`    | AI Service                      | Optional as a complete set                                         | Not set                                 | Yes     | Cloudinary credential                      |
+| `DID_API_KEY`              | AI Service                      | Optional                                                           | Not set                                 | Yes     | D-ID API credential                        |
+| `DID_API_URL`              | AI Service                      | Optional                                                           | `https://api.d-id.com`                  | No      | D-ID API endpoint                          |
+| `DID_SOURCE_URL`           | AI Service                      | Optional                                                           | Not set                                 | No      | Public source image URL                    |
+| `AI_SERVICE_KEY`           | AI Service, User API, Admin API | Required for authenticated calls; non-placeholder when RAG enabled | Placeholder only in examples            | Yes     | Shared internal service authentication key |
+| `RAG_ENABLED`              | AI Service                      | Optional                                                           | `false`                                 | No      | Enables RAG                                |
+| `RAG_EMBEDDING_MODEL`      | AI Service                      | Optional                                                           | `text-embedding-004`                    | No      | Embedding model                            |
+| `RAG_EMBEDDING_DIMENSIONS` | AI Service                      | Optional                                                           | `768`                                   | No      | Embedding vector dimensions                |
+| `RAG_EMBEDDING_BATCH_SIZE` | AI Service                      | Optional                                                           | `32`                                    | No      | Embedding batch size                       |
+| `RAG_TOP_K`                | AI Service                      | Optional                                                           | `4`                                     | No      | Requested retrieval result count           |
+| `RAG_MAX_TOP_K`            | AI Service                      | Optional                                                           | `10`                                    | No      | Maximum retrieval result count             |
+| `RAG_SIMILARITY_THRESHOLD` | AI Service                      | Optional                                                           | `0.7`                                   | No      | Minimum similarity threshold               |
+| `RAG_CHUNK_SIZE`           | AI Service                      | Optional                                                           | `1000`                                  | No      | Document chunk size                        |
+| `RAG_CHUNK_OVERLAP`        | AI Service                      | Optional                                                           | `200`                                   | No      | Overlap between chunks                     |
+| `RAG_MAX_CONTEXT_SIZE`     | AI Service                      | Optional                                                           | `4000`                                  | No      | Maximum assembled context size             |
+| `RAG_MAX_UPLOAD_BYTES`     | AI Service                      | Optional                                                           | `10485760`                              | No      | Maximum RAG upload size in bytes           |
 
-The setup commands report only variable names and `<configured>` markers. Secret values are never printed, and existing `.env` files are never overwritten.
+RAG-specific numeric validation runs only when `RAG_ENABLED` is enabled.
+The shared `AI_SERVICE_KEY` must match across the AI Service and calling
+services. Do not use the placeholder values as real credentials.
+
+For exact validation rules, startup errors, and least-privilege database
+guidance, see [RAG and AI Service Configuration](docs/rag/CONFIGURATION.md).
 
 ## 6. Install dependencies
 
@@ -328,7 +429,7 @@ Check each one. If a step fails, see the troubleshooting table below.
 
 Tick every box before you move on to real work.
 
-- [ ] Node 18+, Python 3.10+, FFmpeg and Git installed
+- [ ] Node.js 22.13+, Python 3.11+ for AI Service, FFmpeg and Git installed
 - [ ] Database created (Neon project, or local `ai_mentor` database)
 - [ ] `backend/.env` created with `NEON_DATABASE_URL`, `JWT_SECRET`, `STRIPE_SECRET_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 - [ ] `frontend/.env` created with the API URL and all six Firebase values

@@ -1,4 +1,5 @@
 import os
+import threading
 import sys
 import asyncio
 import inspect
@@ -6,19 +7,33 @@ from pathlib import Path
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-# Ensure dummy env vars are set for config validation before importing api module
-os.environ.setdefault("GEMINI_API_KEY", "dummy_gemini_key")
-os.environ.setdefault("GROQ_API_KEY", "dummy_groq_key")
-os.environ.setdefault("CLOUDINARY_CLOUD_NAME", "dummy_cloud")
-os.environ.setdefault("CLOUDINARY_API_KEY", "dummy_key")
-os.environ.setdefault("CLOUDINARY_API_SECRET", "dummy_secret")
+# Preserve environment state while importing api with dummy configuration.
+_dummy_env = {
+    "GEMINI_API_KEY": "dummy_gemini_key",
+    "GROQ_API_KEY": "dummy_groq_key",
+    "CLOUDINARY_CLOUD_NAME": "dummy_cloud",
+    "CLOUDINARY_API_KEY": "dummy_key",
+    "CLOUDINARY_API_SECRET": "dummy_secret",
+}
+_original_env = {key: os.environ.get(key) for key in _dummy_env}
+
+for key, value in _dummy_env.items():
+    os.environ.setdefault(key, value)
+
+try:
+    import api
+finally:
+    for key, value in _original_env.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 # Add backend directory to sys.path
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-import api
 from api import LessonRequest, process_lesson, job_status
 
 
@@ -37,6 +52,12 @@ def test_tts_execution_awaited():
         celebrity="Modi"
     )
     base_filename = "test_tts_123"
+    main_thread_id = threading.get_ident()
+    generation_thread_ids = []
+
+    def mock_generate_content(*args, **kwargs):
+        generation_thread_ids.append(threading.get_ident())
+        return mock_gemini_resp
 
     mock_gemini_resp = MagicMock()
     mock_gemini_resp.text = "This is a test script explanation of asyncio."
@@ -45,7 +66,7 @@ def test_tts_execution_awaited():
     mock_proc.returncode = 0
     mock_proc.communicate.return_value = (b"", b"")
 
-    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_gemini_resp), \
+    with patch.object(api.gemini_client.models, "generate_content", side_effect=mock_generate_content), \
          patch("api.generate_tts", new_callable=AsyncMock) as mock_tts, \
          patch("api.create_avatar_video", side_effect=Exception("D-ID disabled")), \
          patch("os.path.exists", side_effect=lambda p: False if p.endswith(".mp3") else True), \
@@ -55,6 +76,8 @@ def test_tts_execution_awaited():
 
         asyncio.run(process_lesson(req, base_filename))
         mock_tts.assert_awaited_once()
+        assert generation_thread_ids
+        assert generation_thread_ids[0] != main_thread_id
 
 
 

@@ -12,6 +12,7 @@ import {
   addLessons,
   addModules,
   generateCourseSyllabusWithAI,
+  getRecommendedCourses,
 } from "../controllers/courseController.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { admin } from "../middleware/authMiddleware.js";
@@ -23,6 +24,7 @@ import {
   updateLessonVideoSchema,
   addSubtopicsSchema,
 } from "../schemas/courseSchema.js";
+import { syllabusGenerationLimiter } from "../middleware/aiRateLimiter.js";
 import feedbackRoutes from "./feedbackRoutes.js";
 
 const router = express.Router();
@@ -37,7 +39,7 @@ router.route("/").get(getCourses);
 // PROTECTED (KEEP BEFORE :id)
 router.route("/my-courses").get(protect, getMyCourses);
 router.route("/stats/cards").get(protect, getStatsCards);
-
+router.route("/recommendations").get(protect, getRecommendedCourses);
 // COURSE LEARNING
 router.route("/:id/learning").get(protect, getCourseLearningData);
 
@@ -47,7 +49,9 @@ router.route("/:id").get(getCourseById);
 // ADMIN (PROTECTED + ADMIN ONLY)
 router.route("/").post(protect, admin, validate(addCourseSchema), addCourse);
 router.route("/:id").delete(protect, admin, deleteCourse);
-router.route("/:id/generate-syllabus").post(protect, admin, generateCourseSyllabusWithAI);
+router
+  .route("/:id/generate-syllabus")
+  .post(protect, admin, syllabusGenerationLimiter, generateCourseSyllabusWithAI);
 router.route("/:courseId/modules").post(protect, admin, validate(addModulesSchema), addModules);
 router
   .route("/:courseId/modules/:moduleId/lessons")
