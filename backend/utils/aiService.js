@@ -1,7 +1,7 @@
 import {
   CORRELATION_ID_HEADER,
   REQUEST_ID_HEADER,
-  getCorrelationId,
+  getRequestContext,
   resolveCorrelationId,
 } from "../middleware/requestContext.js";
 
@@ -14,14 +14,11 @@ export function getAIServiceHeaders(
   }
 
   const headers = { "x-service-key": serviceKey.trim() };
-  const correlationId = explicitCorrelationId
-    ? resolveCorrelationId(explicitCorrelationId)
-    : getCorrelationId();
-
-  if (correlationId) {
-    headers[CORRELATION_ID_HEADER] = correlationId;
-    headers[REQUEST_ID_HEADER] = correlationId;
-  }
-
+  const context = getRequestContext();
+  const correlationId =
+    context?.correlationId ??
+    (explicitCorrelationId ? resolveCorrelationId(explicitCorrelationId) : null);
+  if (correlationId) headers[CORRELATION_ID_HEADER] = correlationId;
+  if (context?.requestId) headers[REQUEST_ID_HEADER] = context.requestId;
   return headers;
 }

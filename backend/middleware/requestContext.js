@@ -1,12 +1,14 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
+import buildLogger, { requestIds } from "../utils/logger.js";
+import { routeOf } from "../utils/apiError.js";
+
+const log = buildLogger("HTTP");
 
 export const CORRELATION_ID_HEADER = "X-Correlation-ID";
 export const REQUEST_ID_HEADER = "X-Request-Id";
 
 const CORRELATION_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-
-const requestContextStorage = new AsyncLocalStorage();
 
 export function isValidCorrelationId(value) {
   if (typeof value !== "string") {
@@ -18,47 +20,52 @@ export function isValidCorrelationId(value) {
 }
 
 export function resolveCorrelationId(candidate) {
-  if (typeof candidate === "string") {
-    const trimmed = candidate.trim();
-    if (CORRELATION_ID_PATTERN.test(trimmed)) {
-      return trimmed;
-    }
-  }
+  if (isValidCorrelationId(candidate)) return candidate;
 
   return randomUUID();
 }
 
 export function getRequestContext() {
-  return requestContextStorage.getStore() || null;
+  return requestIds.getStore() || null;
 }
 
 export function getCorrelationId() {
-  return requestContextStorage.getStore()?.correlationId ?? null;
+  return requestIds.getStore()?.correlationId ?? null;
 }
 
 export function runWithRequestContext(context, fn) {
-  return requestContextStorage.run(context, fn);
+  return requestIds.run(context, fn);
 }
 
 export default function requestContext(req, res, next) {
-  // Keep req.id / X-Request-Id strictly server-generated (enforced by errorLeaks.test.js)
+  // Server-generated, never taken from the client.
   const requestId = randomUUID();
-
-  // Accept valid incoming X-Correlation-ID under documented policy, otherwise generate UUID
-  const incomingCorrelationHeader =
-    req.get?.(CORRELATION_ID_HEADER) ?? req.headers?.["x-correlation-id"];
-  const incomingValue = Array.isArray(incomingCorrelationHeader)
-    ? incomingCorrelationHeader[0]
-    : incomingCorrelationHeader;
-  const correlationId = resolveCorrelationId(incomingValue);
-
+  const correlationId = resolveCorrelationId(
+    req.get?.(CORRELATION_ID_HEADER) ?? req.headers?.["x-correlation-id"],
+  );
   req.id = requestId;
   req.correlationId = correlationId;
-
-  res.setHeader(REQUEST_ID_HEADER, requestId);
   res.setHeader(CORRELATION_ID_HEADER, correlationId);
+  res.setHeader("X-Request-Id", requestId);
+  const started = performance.now();
+  const method = req.method;
+  log.debug({ requestId, correlationId, method, event: "request_started" }, "Request started");
 
-  requestContextStorage.run({ correlationId, requestId }, () => {
-    next();
+  // close follows finish for a completed response and also covers disconnected clients.
+  res.once("close", () => {
+    log.info(
+      {
+        event: res.writableFinished ? "request_completed" : "request_aborted",
+        requestId,
+        correlationId,
+        method,
+        route: routeOf(req),
+        statusCode: res.headersSent ? res.statusCode : undefined,
+        durationMs: Math.round(performance.now() - started),
+      },
+      "Request ended",
+    );
   });
+
+  runWithRequestContext({ requestId, correlationId }, next);
 }

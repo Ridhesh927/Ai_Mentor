@@ -45,7 +45,7 @@ before(async () => {
     });
   });
   server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
@@ -112,6 +112,14 @@ test("propagates in askAssistantAI only when explicit context exists", async () 
       await askAssistantAI({ context: {}, message: "hi" });
     });
     assert.equal(captured[CORRELATION_ID_HEADER], "job-77");
+    await runWithRequestContext(
+      { correlationId: "journey-1", requestId: "request-2" },
+      async () => {
+        await askAssistantAI({ context: "student", message: "hi", requestId: "request-2" });
+      },
+    );
+    assert.equal(captured[CORRELATION_ID_HEADER], "journey-1");
+    assert.equal(captured["X-Request-Id"], "request-2");
   } finally {
     globalThis.fetch = origFetch;
     process.env.AI_SERVICE_URL = origUrl;

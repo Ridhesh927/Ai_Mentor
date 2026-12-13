@@ -18,13 +18,15 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { parseCourseFilters, serializeCourseFilters } from "../utils/courseFiltersUrl";
 import API_BASE_URL from "../lib/api";
 import ReportModal from "../components/common/ReportModal";
 import toast from "react-hot-toast";
 import FloatingAssistant from "../components/common/FloatingAssistant";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 import CourseCard from "../components/common/CourseCard";
+import Modal from "../components/common/Modal";
 
 const BLUE_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-[#3867D6] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-[#315BC0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3867D6] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
@@ -93,11 +95,14 @@ const ExploreCourseCard = ({ course, enrolled, progress, onAction, actionLabel }
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
             {course.level || "All levels"}
           </span>
-          {course.rating && (
-            <span className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
-              <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> {course.rating}
-            </span>
-          )}
+          <span className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
+            <Star
+              className={`h-3 w-3 ${
+                Number(course.rating) > 0 ? "fill-amber-400 text-amber-400" : "text-slate-300"
+              }`}
+            />{" "}
+            {Number(course.rating) > 0 ? Number(course.rating).toFixed(1) : "No ratings"}
+          </span>
         </div>
       </div>
 
@@ -164,16 +169,55 @@ const CoursesPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const filterRef = useRef(null);
-  const [activeTab, setActiveTab] = useState(
-    location?.state?.activeTab === "explore" ? "explore" : "my-courses",
-  );
+
+  const [activeTab, setActiveTab] = useState(() => {
+    const parsed = parseCourseFilters(searchParams);
+    if (!searchParams.has("tab") && location?.state?.activeTab === "my-courses") {
+      return "my-courses";
+    }
+    return parsed.activeTab;
+  });
   const [exploreCourses, setExploreCourses] = useState([]);
   const [myCourses, setMyCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(
+    () => parseCourseFilters(searchParams).searchQuery,
+  );
   const [showFilters, setShowFilters] = useState(false);
-  const [filters, setFilters] = useState({ category: [], level: [], price: [] });
+  const [filters, setFilters] = useState(() => parseCourseFilters(searchParams).filters);
+
+  const lastSyncedSearchRef = useRef(searchParams.toString());
+
+  // Sync URL -> State when user navigates with browser Back/Forward
+  useEffect(() => {
+    const currentSearch = searchParams.toString();
+    if (currentSearch === lastSyncedSearchRef.current) return;
+    lastSyncedSearchRef.current = currentSearch;
+
+    const parsed = parseCourseFilters(searchParams);
+    const targetTab =
+      !searchParams.has("tab") && location?.state?.activeTab === "my-courses"
+        ? "my-courses"
+        : parsed.activeTab;
+
+    setActiveTab((prev) => (prev === targetTab ? prev : targetTab));
+    setSearchQuery((prev) => (prev === parsed.searchQuery ? prev : parsed.searchQuery));
+    setFilters((prev) =>
+      JSON.stringify(prev) === JSON.stringify(parsed.filters) ? prev : parsed.filters,
+    );
+  }, [searchParams, location?.state?.activeTab]);
+
+  // Sync State -> URL query params
+  useEffect(() => {
+    const next = serializeCourseFilters({ activeTab, searchQuery, filters });
+    const nextSearch = next.toString();
+    if (nextSearch !== lastSyncedSearchRef.current) {
+      lastSyncedSearchRef.current = nextSearch;
+      setSearchParams(next, { replace: true });
+    }
+  }, [activeTab, searchQuery, filters, setSearchParams]);
   const [showEnrollPopup, setShowEnrollPopup] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [isPurchasing, setIsPurchasing] = useState(false);
@@ -207,10 +251,6 @@ const CoursesPage = () => {
     window.addEventListener("refreshCourses", loadCourses);
     return () => window.removeEventListener("refreshCourses", loadCourses);
   }, []);
-
-  useEffect(() => {
-    if (location?.state?.activeTab === "explore") setActiveTab("explore");
-  }, [location]);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -257,7 +297,7 @@ const CoursesPage = () => {
       filters.category.length === 0 ||
       filters.category.includes(normalizeCategory(course.category));
     const matchesLevel = filters.level.length === 0 || filters.level.includes(course.level);
-    const priceType = isFreeCourse(course) ? "Free" : "Paid";
+    const priceType = isFreeCourse(course) ? "free" : "paid";
     const matchesPrice = filters.price.length === 0 || filters.price.includes(priceType);
     return matchesSearch && matchesCategory && matchesLevel && matchesPrice;
   };
@@ -602,13 +642,13 @@ const CoursesPage = () => {
                                 >
                                   Any price
                                 </FilterChoice>
-                                {["Free", "Paid"].map((price) => (
+                                {["free", "paid"].map((price) => (
                                   <FilterChoice
                                     key={price}
                                     active={filters.price.includes(price)}
                                     onClick={() => toggleFilter("price", price)}
                                   >
-                                    {price}
+                                    {price === "free" ? "Free" : "Paid"}
                                   </FilterChoice>
                                 ))}
                               </div>
@@ -858,11 +898,11 @@ const CoursesPage = () => {
       />
 
       {showEnrollPopup && selectedCourse && (
-        <div
+        <Modal
+          open
+          onClose={() => setShowEnrollPopup(false)}
+          labelledBy="course-enrollment-title"
           className="fixed inset-0 z-[160] grid place-items-center bg-black/60 p-4 backdrop-blur-sm ui-overlay-motion"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Enroll in ${selectedCourse.title}`}
         >
           <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-border bg-card shadow-2xl ui-modal-surface">
             <div className="relative aspect-[16/7] overflow-hidden bg-canvas-alt">
@@ -885,7 +925,9 @@ const CoursesPage = () => {
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3867D6]">
                 {normalizeCategory(selectedCourse.category) || "Course"}
               </p>
-              <h2 className="mt-2 text-2xl font-extrabold text-main">{selectedCourse.title}</h2>
+              <h2 id="course-enrollment-title" className="mt-2 text-2xl font-extrabold text-main">
+                {selectedCourse.title}
+              </h2>
               <p className="mt-2 text-sm text-muted">
                 {selectedCourse.lessons || 0} lessons · {selectedCourse.level || "All levels"}
               </p>
@@ -928,7 +970,7 @@ const CoursesPage = () => {
               )}
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </>
   );

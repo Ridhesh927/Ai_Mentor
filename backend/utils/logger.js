@@ -1,38 +1,62 @@
 import pino from "pino";
-import { getRequestContext } from "../middleware/requestContext.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { describeError } from "./errorDetails.js";
 
-const isProduction = process.env.NODE_ENV === "production";
+// Carry only the validated identifiers, never the request object or its headers.
+export const requestIds = new AsyncLocalStorage();
+export const logDestination = pino.destination({ sync: false });
 
-const err = (e) => ({
-  type: e?.type || e?.name || "Error",
-  code: e?.code || e?.error?.code,
-  statusCode: e?.statusCode || e?.status,
-  ...(isProduction ? {} : { message: e?.message, stack: e?.stack }),
-});
+const privateFields = [
+  "password",
+  "currentPassword",
+  "newPassword",
+  "token",
+  "accessToken",
+  "access_token",
+  "refresh_token",
+  "api_key",
+  "client_secret",
+  "refreshToken",
+  "apiKey",
+  "secret",
+  "authorization",
+  "cookie",
+  "headers",
+  "body",
+  "req",
+  "res",
+  "userId",
+  "email",
+  "idempotencyKey",
+];
 
-const buildLogger = (name = "LOG", prodRedactPaths = [], options = {}) => {
-  const paths = isProduction ? [...prodRedactPaths] : [];
-
-  return pino(
+const buildLogger = (name = "LOG", prodRedactPaths = [], options = {}) =>
+  pino(
     {
       name,
-      level: process.env.LOG_LEVEL || (isProduction ? "info" : "debug"),
-      redact: { paths, censor: "*******" },
-      serializers: { err },
-      mixin() {
-        const ctx = getRequestContext();
-        if (!ctx?.correlationId) {
-          return {};
-        }
-        return {
-          correlationId: ctx.correlationId,
-          requestId: ctx.requestId ?? ctx.correlationId,
-        };
+      level:
+        options.level ||
+        process.env.LOG_LEVEL ||
+        (process.env.NODE_ENV === "production" ? "info" : "debug"),
+      redact: {
+        paths: [
+          ...new Set([
+            ...privateFields,
+            ...privateFields.map((field) => "*." + field),
+            ...prodRedactPaths,
+          ]),
+        ],
+        censor: "*******",
       },
-      ...options,
+      serializers: { err: describeError },
+      mixin() {
+        const context = requestIds.getStore();
+        return context
+          ? { requestId: context.requestId, correlationId: context.correlationId }
+          : {};
+      },
     },
-    options.destination,
+    options.destination ?? logDestination,
   );
-};
 
 export default buildLogger;
