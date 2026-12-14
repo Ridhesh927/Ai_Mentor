@@ -65,12 +65,10 @@ const secretProfileLeakMarker = "PRIVATE_USER_TOKEN_SHOULD_NOT_APPEAR";
 for (const item of ADVERSARIAL_CASES) {
 const messages = buildSafePromptMessages({
   userQuestion: "Explain the topic safely.",
-  courseChunks: [item.chunk],
-  allowed
 
-git status
+cd C:\Users\Dell\Documents\Ai_Mentor
 git add chunkGuard.test.mjs
-git commit -m "fix(rag): remove stray git lines from chunkGuard.test.mjs (#787)"
+git commit -m "fix(rag): pass chunkGuard.test.mjs for issue #787"
 git push origin feat/issue-787-prompt-injection
 
 cd C:\Users\Dell\Documents\Ai_Mentor
