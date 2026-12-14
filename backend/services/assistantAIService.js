@@ -8,129 +8,129 @@ const TIMEOUT_MS = 20000;
 const ALLOWED_APP_ROUTES = new Set(Object.values(APP_ROUTES));
 
 const MESSAGES = {
-config: "The AI Assistant is currently offline. Please try again later.",
-rate_limited:
-"I am receiving too many requests right now. Please wait a moment and ask me again!",
-unavailable: "The AI service is temporarily unavailable. Please try again shortly.",
-timeout: "The AI service took too long to respond. Please try again shortly.",
-network: "The AI service is temporarily unavailable. Please try again shortly.",
-generic: "The AI Assistant is currently unavailable. Please try again later.",
-malformed_response: "The AI Assistant couldn't generate a response. Please try again.",
+  config: "The AI Assistant is currently offline. Please try again later.",
+  rate_limited:
+    "I am receiving too many requests right now. Please wait a moment and ask me again!",
+  unavailable: "The AI service is temporarily unavailable. Please try again shortly.",
+  timeout: "The AI service took too long to respond. Please try again shortly.",
+  network: "The AI service is temporarily unavailable. Please try again shortly.",
+  generic: "The AI Assistant is currently unavailable. Please try again later.",
+  malformed_response: "The AI Assistant couldn't generate a response. Please try again.",
 };
 
 export const askAssistantAI = async ({
-context,
-message,
-history = [],
-requestId,
-courseId,
-userId,
+  context,
+  message,
+  history = [],
+  requestId,
+  courseId,
+  userId,
 }) => {
-const url = process.env.AI_SERVICE_URL;
-const key = process.env.AI_SERVICE_KEY;
+  const url = process.env.AI_SERVICE_URL;
+  const key = process.env.AI_SERVICE_KEY;
 
-if (!url || !key) {
-return {
-  ok: false,
-  category: "config",
-  message: MESSAGES.config,
-};
-}
+  if (!url || !key) {
+    return {
+      ok: false,
+      category: "config",
+      message: MESSAGES.config,
+    };
+  }
 
-const safeMessage = sanitizeCourseChunk(message);
-const safeContext =
-context && typeof context === "object" && Array.isArray(context.courseChunks)
-  ? {
-      ...context,
-      courseChunks: context.courseChunks.map((chunk) => sanitizeCourseChunk(chunk)),
+  const safeMessage = sanitizeCourseChunk(message);
+  const safeContext =
+    context && typeof context === "object" && Array.isArray(context.courseChunks)
+      ? {
+          ...context,
+          courseChunks: context.courseChunks.map((chunk) => sanitizeCourseChunk(chunk)),
+        }
+      : context;
+
+  try {
+    const response = await fetch(`${url.replace(/\/+$/, "")}/assistant/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-service-key": key,
+      },
+      body: JSON.stringify({
+        message: safeMessage,
+        history,
+        context: safeContext,
+        ...(courseId !== undefined ? { courseId } : {}),
+        ...(userId !== undefined ? { userId } : {}),
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      const category =
+        response.status === 429
+          ? "rate_limited"
+          : [408, 504].includes(response.status)
+            ? "timeout"
+            : response.status >= 500
+              ? "unavailable"
+              : "generic";
+
+      logger.warn({ requestId, category, status: response.status }, "Assistant AI request failed");
+
+      return {
+        ok: false,
+        category,
+        message: MESSAGES[category],
+      };
     }
-  : context;
 
-try {
-const response = await fetch(`${url.replace(/\/+$/, "")}/assistant/chat`, {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "x-service-key": key,
-  },
-  body: JSON.stringify({
-    message: safeMessage,
-    history,
-    context: safeContext,
-    ...(courseId !== undefined ? { courseId } : {}),
-    ...(userId !== undefined ? { userId } : {}),
-  }),
-  signal: AbortSignal.timeout(TIMEOUT_MS),
-});
+    let data;
 
-if (!response.ok) {
-  const category =
-    response.status === 429
-      ? "rate_limited"
-      : [408, 504].includes(response.status)
-        ? "timeout"
-        : response.status >= 500
-          ? "unavailable"
-          : "generic";
+    try {
+      data = await response.json();
+    } catch {
+      return {
+        ok: false,
+        category: "malformed_response",
+        message: MESSAGES.malformed_response,
+      };
+    }
 
-  logger.warn({ requestId, category, status: response.status }, "Assistant AI request failed");
+    if (!data || typeof data.reply !== "string" || !data.reply.trim()) {
+      return {
+        ok: false,
+        category: "malformed_response",
+        message: MESSAGES.malformed_response,
+      };
+    }
 
-  return {
-    ok: false,
-    category,
-    message: MESSAGES[category],
-  };
-}
+    if (data.error) {
+      return {
+        ok: false,
+        category: data.error,
+        message: data.reply,
+      };
+    }
 
-let data;
+    const safeRoute = extractSafeNavigationRoute({
+      explicitSystemRoute: data.route,
+      allowSourceRoutes: false,
+      allowedRoutes: ALLOWED_APP_ROUTES,
+    });
 
-try {
-  data = await response.json();
-} catch {
-  return {
-    ok: false,
-    category: "malformed_response",
-    message: MESSAGES.malformed_response,
-  };
-}
+    return {
+      ok: true,
+      text: data.reply,
+      route: safeRoute,
+    };
+  } catch (error) {
+    const category =
+      error.name === "TimeoutError" || error.name === "AbortError" ? "timeout" : "network";
 
-if (!data || typeof data.reply !== "string" || !data.reply.trim()) {
-  return {
-    ok: false,
-    category: "malformed_response",
-    message: MESSAGES.malformed_response,
-  };
-}
+    logger.warn({ requestId, category }, "Assistant AI request failed");
 
-if (data.error) {
-  return {
-    ok: false,
-    category: data.error,
-    message: data.reply,
-  };
-}
-
-const safeRoute = extractSafeNavigationRoute({
-  explicitSystemRoute: data.route,
-  allowSourceRoutes: false,
-  allowedRoutes: ALLOWED_APP_ROUTES,
-});
-
-return {
-  ok: true,
-  text: data.reply,
-  route: safeRoute,
-};
-} catch (error) {
-const category =
-  error.name === "TimeoutError" || error.name === "AbortError" ? "timeout" : "network";
-
-logger.warn({ requestId, category }, "Assistant AI request failed");
-
-return {
-  ok: false,
-  category,
-  message: MESSAGES[category],
-};
-}
+    return {
+      ok: false,
+      category,
+      message: MESSAGES[category],
+    };
+  }
 };
