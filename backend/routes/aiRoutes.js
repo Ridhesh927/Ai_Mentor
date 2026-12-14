@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import buildLogger from "../utils/logger.js";
 import AIVideo from "../models/AIVideo.js";
 import express from "express";
@@ -11,11 +12,25 @@ import { videoGenerationLimiter } from "../middleware/aiRateLimiter.js";
 import { hasCourseEntitlement } from "../utils/courseAccess.js";
 import { Op } from "sequelize";
 import dotenv from "dotenv";
-import { getAIServiceHeaders } from "../utils/aiService.js";
+import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 dotenv.config();
 
 const log = buildLogger("AI");
 const router = express.Router();
+export function videoKey({ courseId, lessonId, celebrity, voice_id, speech_rate, speech_pitch }) {
+  const voice = [voice_id || null, speech_rate || "+0%", speech_pitch || "+0Hz"];
+  const voiceKey =
+    voice[0] || voice[1] !== "+0%" || voice[2] !== "+0Hz"
+      ? createHash("sha256").update(JSON.stringify(voice)).digest("hex")
+      : "";
+  return {
+    courseId: Number(courseId),
+    lessonId: Number(lessonId),
+    celebrity: celebrity.toLowerCase(),
+    voiceKey,
+  };
+}
+export const localVideoUrl = (video) => `/api/ai/video/${video.courseId}/${video.id}.mp4`;
 
 export const tryServeCompletedVideo = async (aiVideo, res) => {
   if (!aiVideo) return false;
@@ -38,7 +53,7 @@ export const tryServeCompletedVideo = async (aiVideo, res) => {
       res.json({
         videoUrl: aiVideo.videoUrl,
         transcriptName: aiVideo.transcriptName,
-        jobId: aiVideo.jobId,
+        jobId: aiVideo.id,
         meta: aiVideo.meta,
         cached: true,
       });
@@ -46,20 +61,20 @@ export const tryServeCompletedVideo = async (aiVideo, res) => {
     }
 
     // Verify a local video only when a URL exists.
-    if (aiVideo.videoUrl.trim()) {
-      const filename = aiVideo.videoUrl.split("/").pop();
+    if (aiVideo.jobId && aiVideo.videoUrl.trim()) {
+      const filename = `${aiVideo.jobId}.mp4`;
 
       try {
         const check = await fetch(
           `${process.env.AI_SERVICE_URL}/video-stream/${encodeURIComponent(filename)}`,
-          { method: "HEAD", headers: getAIServiceHeaders() },
+          { method: "HEAD", headers: await getAIServiceHeaders() },
         );
 
         if (check.ok) {
           res.json({
-            videoUrl: aiVideo.videoUrl,
+            videoUrl: localVideoUrl(aiVideo),
             transcriptName: aiVideo.transcriptName,
-            jobId: aiVideo.jobId,
+            jobId: aiVideo.id,
             meta: aiVideo.meta,
             cached: true,
           });
@@ -108,7 +123,7 @@ export const tryServeExistingVideo = async (aiVideo, res, req = null) => {
 
 export const serveCachedVideo = async (req, res, next) => {
   try {
-    const { courseId, lessonId, celebrity } = req.body;
+    const { courseId } = req.body;
 
     // 🔐 Check purchase
     if (!hasCourseEntitlement(req.user, courseId)) {
@@ -118,11 +133,7 @@ export const serveCachedVideo = async (req, res, next) => {
       });
     }
 
-    const key = {
-      courseId: Number(courseId),
-      lessonId: Number(lessonId),
-      celebrity: String(celebrity).toLowerCase(),
-    };
+    const key = videoKey(req.body);
 
     const aiVideo = await AIVideo.findOne({ where: key });
     if (!aiVideo) {
@@ -174,11 +185,7 @@ router.post(
         });
       }
 
-      const key = {
-        courseId: Number(courseId),
-        lessonId: Number(lessonId),
-        celebrity: String(celebrity).toLowerCase(),
-      };
+      const key = videoKey(req.body);
 
       const sendProcessing = (record, message = "Video generation is already in progress") => {
         const isOwner = req.user && record.userId && String(record.userId) === String(req.user.id);
@@ -200,6 +207,7 @@ router.post(
         userId: req.user.id,
         videoUrl: "",
         transcriptName: "",
+        transcript: null,
         jobId: null,
         status: "pending",
         error: null,
@@ -238,6 +246,13 @@ router.post(
       const { courseTitle, lessonTitle } = titles;
 
       const preferencesRecord = await Preferences.findOne({
+        attributes: [
+          "explanation_type",
+          "learning_style",
+          "teaching_pace",
+          "example_type",
+          "focus_area",
+        ],
         where: { user_id: req.user.id },
       });
 
@@ -267,6 +282,7 @@ router.post(
             userId: req.user.id,
             videoUrl: "",
             transcriptName: "",
+            transcript: null,
             status: "pending",
           });
         } catch (error) {
@@ -378,7 +394,7 @@ router.get("/transcript/:filename", protect, async (req, res) => {
     }
 
     const pythonTranscriptUrl = `${process.env.AI_SERVICE_URL}/transcript/${filename}`;
-    const response = await fetch(pythonTranscriptUrl, { headers: getAIServiceHeaders() });
+    const response = await fetch(pythonTranscriptUrl, { headers: await getAIServiceHeaders() });
 
     if (!response.ok) {
       return res.status(404).json({
@@ -389,6 +405,8 @@ router.get("/transcript/:filename", protect, async (req, res) => {
 
     const data = await response.json();
 
+    if (typeof data.content !== "string")
+      return res.status(404).json({ error: "Transcript not found" });
     // Save to Cache
     cachedVideo.transcript = data.content;
     await cachedVideo.save();
@@ -443,7 +461,9 @@ router.get("/status/:jobId", protect, async (req, res) => {
 
       return res.json({
         status: "ready",
-        cloudinary_url: videoJob.videoUrl,
+        ...(videoJob.videoUrl.startsWith("/")
+          ? { local_video_url: localVideoUrl(videoJob) }
+          : { cloudinary_url: videoJob.videoUrl }),
         transcriptName: videoJob.transcriptName,
         jobId: jobId, // return same ID to frontend
         meta: videoJob.meta,
@@ -473,19 +493,22 @@ router.get("/status/:jobId", protect, async (req, res) => {
 
     // Poll Python service using the python jobId
     const response = await fetch(`${process.env.AI_SERVICE_URL}/status/${videoJob.jobId}`, {
-      headers: getAIServiceHeaders(),
+      headers: await getAIServiceHeaders(),
+      signal: AbortSignal.timeout(20000),
     });
 
     if (!response.ok) {
-      return res.json({ status: "processing" });
+      return res
+        .status(response.status === 429 || response.status >= 500 ? 503 : 502)
+        .json({ error: "Video status unavailable" });
     }
 
     const data = await response.json();
 
+    if (data.status === "not_found") data.status = "failed";
     // Persist ready results by the database record ID.
     if (data.status === "ready" && data.local_video_url && videoJob) {
-      const filename = data.local_video_url.split("/").pop();
-      data.local_video_url = `/api/ai/video/${videoJob.courseId}/${filename}`;
+      data.local_video_url = localVideoUrl(videoJob);
     }
 
     const updateWhere = isAdmin ? { id: jobId } : { id: jobId, userId: req.user.id };
@@ -582,8 +605,12 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
 
     // The frontend sends <aiVideo.id>.mp4
     const id = filename.slice(0, -".mp4".length);
+    // Reject invalid UUIDs before PostgreSQL attempts to cast the route parameter.
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) {
+      return res.status(404).json({ error: "Video not found" });
+    }
     const video = await AIVideo.findOne({
-      where: { courseId: numericCourseId, id: id },
+      where: { courseId: numericCourseId, id },
     });
 
     if (!video || !video.jobId) {
@@ -593,7 +620,7 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
     // Python service expects <pythonJobId>.mp4
     const pythonFilename = `${video.jobId}.mp4`;
     const pythonVideoUrl = `${process.env.AI_SERVICE_URL}/video-stream/${encodeURIComponent(pythonFilename)}`;
-    const requestHeaders = { ...getAIServiceHeaders() };
+    const requestHeaders = { ...(await getAIServiceHeaders()) };
     if (req.headers.range) {
       requestHeaders.Range = req.headers.range;
     }
@@ -627,8 +654,10 @@ router.get("/video/:courseId/:filename", protect, async (req, res) => {
       });
     }
     const { Readable } = await import("node:stream");
-    Readable.fromWeb(response.body).pipe(res);
+    const { pipeline } = await import("node:stream/promises");
+    await pipeline(Readable.fromWeb(response.body), res);
   } catch (error) {
+    if (res.headersSent || res.destroyed) return res.destroy();
     log.error({ err: error }, "Video proxy error");
     res.status(500).json({
       error: "Failed to load video via proxy",
@@ -651,7 +680,7 @@ router.post("/chunk-text", protect, validate(chunkTextSchema), async (req, res) 
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-service-key": serviceKey,
+        ...(await getAIServiceHeaders(serviceKey)),
       },
       body: JSON.stringify(req.body),
       signal: AbortSignal.timeout(20000),
@@ -679,14 +708,14 @@ router.post("/explain-code", protect, validate(explainCodeSchema), async (req, r
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...getAIServiceHeaders(),
+        ...(await getAIServiceHeaders()),
       },
       body: JSON.stringify(req.body),
       signal: AbortSignal.timeout(60000),
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
+      await response.body?.cancel?.();
       log.error("AI code explanation service returned an error.");
 
       return res.status(502).json({
@@ -710,7 +739,8 @@ router.post("/explain-code", protect, validate(explainCodeSchema), async (req, r
 router.get("/voices", protect, async (req, res) => {
   try {
     const response = await fetch(`${process.env.AI_SERVICE_URL}/voices`, {
-      headers: getAIServiceHeaders(),
+      headers: await getAIServiceHeaders(),
+      signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) throw new Error("Failed to fetch voices");
     const data = await response.json();

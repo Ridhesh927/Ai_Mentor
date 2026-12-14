@@ -16,7 +16,7 @@ const ownershipTable = "MigrationOwnership";
 const PGVECTOR_MIGRATION = "20261206190000-enable-pgvector-extension.cjs";
 const MINIMUM_PGVECTOR_VERSION = "0.5.0";
 
-const migrationNames = [
+const baselineNames = [
   "20250531000000-create-payment.cjs",
   "20261008190000-add-userId-to-aivideo.cjs",
   "20261008191600-add-meta-to-aivideos.cjs",
@@ -214,7 +214,7 @@ async function baseline() {
   const executedNames = new Set(executed.map((migration) => migration.name));
   const skippedMigrations = [];
 
-  for (const name of migrationNames) {
+  for (const name of baselineNames) {
     if (name === PGVECTOR_MIGRATION) {
       if (vectorExtensions.length === 0) {
         skippedMigrations.push(`${name}: pgvector is not installed.`);
@@ -272,10 +272,7 @@ async function main() {
 
       const executedMigrations = await umzug.executed();
 
-      const lastMigration = executedMigrations
-        .filter(({ name }) => migrationNames.includes(name))
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .at(-1);
+      const lastMigration = executedMigrations.sort((a, b) => a.name.localeCompare(b.name)).at(-1);
 
       if (!lastMigration) {
         console.log("No migrations to undo.");
