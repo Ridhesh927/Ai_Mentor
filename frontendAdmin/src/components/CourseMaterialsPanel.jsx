@@ -338,6 +338,7 @@ function UploadZone({ courseId, onUploaded }) {
 
 export default function CourseMaterialsPanel({ courseId }) {
   const { showToast } = useToast();
+  const [unavailable, setUnavailable] = useState(false);
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pendingDelete, setPendingDelete] = useState(null); // material being confirmed
@@ -352,6 +353,10 @@ export default function CourseMaterialsPanel({ courseId }) {
       const data = await materialsApi.list(courseId);
       setMaterials(Array.isArray(data) ? data : (data?.materials ?? []));
     } catch (err) {
+      if ([404, 501].includes(err.status)) {
+        setUnavailable(true);
+        return;
+      }
       showToast(friendlyError(err), "error");
     } finally {
       setLoading(false);
@@ -425,6 +430,7 @@ export default function CourseMaterialsPanel({ courseId }) {
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
+  if (unavailable) return <p role="status">Course materials are unavailable on this server.</p>;
   return (
     <section aria-labelledby="materials-panel-title" className="space-y-5">
       <div className="flex items-center justify-between">

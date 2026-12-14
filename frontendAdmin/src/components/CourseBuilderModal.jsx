@@ -186,7 +186,9 @@ export default function CourseBuilderModal({ course, onClose }) {
             aria-labelledby="tab-materials"
             hidden={activeTab !== "materials"}
           >
-            <CourseMaterialsPanel courseId={course.id} />
+            {activeTab === "materials" && (
+              <CourseMaterialsPanel key={course.id} courseId={course.id} />
+            )}
           </div>
         </div>
       </div>

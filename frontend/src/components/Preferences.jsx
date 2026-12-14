@@ -116,18 +116,6 @@ export default function Preferences({ mode = "modal", onSuccess }) {
     () => localStorage.getItem("preferencesSkipped") === "true",
   );
 
-  useEffect(() => {
-    if (mode === "modal") {
-      console.log("Preferences Modal State:", {
-        loading,
-        hasExisting,
-        isSkipped,
-        isCached,
-        currentToken: currentToken ? currentToken.substring(0, 10) + "..." : "null",
-      });
-    }
-  }, [loading, hasExisting, isSkipped, isCached, currentToken, mode]);
-
   const [stepIndex, setStepIndex] = useState(0);
   const [preferences, setPreferences] = useState(
     isCached && moduleCache.data
