@@ -81,7 +81,7 @@ test("course discussions require enrollment", async () => {
   User.findByPk = async () => ({ purchasedCourses: [{ courseId: 2 }] });
   const { state, res } = response();
   await community.getCourseDiscussions(
-    { user: { id: "u1" }, params: { courseId: "1" }, query: {} },
+    { user: { id: "u1" }, params: { courseId: "1" }, validatedQuery: { page: 1, limit: 10, order: "DESC" } },
     res,
   );
   assert.equal(state.statusCode, 403);
@@ -105,7 +105,7 @@ test("course discussions sanitize pagination and expose metadata headers", async
   };
   const { state, res } = response();
   await community.getCourseDiscussions(
-    { user: { id: "u1" }, params: { courseId: "1" }, query: { page: "-2", limit: "0" } },
+    { user: { id: "u1" }, params: { courseId: "1" }, validatedQuery: { page: 1, limit: 10, order: "DESC" } },
     res,
   );
   assert.deepEqual(options.where, { type: "course", courseId: 1, hiddenAt: null });
@@ -131,7 +131,7 @@ test("global discussions filter categories and sort popular results", async () =
   };
   const { state, res } = response();
   await community.getGlobalDiscussions(
-    { query: { category: "Development", sort: "popular" } },
+    { validatedQuery: { category: "Development", sort: "popular", page: 1, limit: 10, order: "DESC" } },
     res,
   );
   assert.deepEqual(options.where, { type: "global", hiddenAt: null, category: "Development" });

@@ -1,4 +1,5 @@
 import express from "express";
+import { z } from "zod";
 import {
   getCourseCommunityStats,
   getCourseDiscussions,
@@ -19,6 +20,7 @@ import {
 } from "../controllers/communityController.js";
 import { protect, admin } from "../middleware/authMiddleware.js";
 import validate from "../middleware/validate.js";
+import { createPaginationQuerySchema } from "../schemas/paginationSchema.js";
 import {
   createPostSchema,
   editPostSchema,
@@ -33,7 +35,7 @@ const router = express.Router();
 /* =======================
    REPORTS / MODERATION (must be before /:id routes)
 ======================= */
-router.get("/reports", protect, admin, getReports);
+router.get("/reports", protect, admin, validate({ query: createPaginationQuerySchema(["createdAt"]) }), getReports);
 router.put("/reports/:reportId", protect, admin, validate(moderateReportSchema), moderateReport);
 
 /* =======================
@@ -43,15 +45,15 @@ router.put("/reports/:reportId", protect, admin, validate(moderateReportSchema),
 router.get("/courses", protect, getCourseCommunityStats);
 
 // Get all course-type posts (for the 2-column grid)
-router.get("/course-posts", protect, getAllCoursePosts);
+router.get("/course-posts", protect, validate({ query: createPaginationQuerySchema(["popular"]) }), getAllCoursePosts);
 
 // Get posts for a specific course
-router.get("/course/:courseId", protect, getCourseDiscussions);
+router.get("/course/:courseId", protect, validate({ query: createPaginationQuerySchema(["popular"]) }), getCourseDiscussions);
 
 /* =======================
    GLOBAL COMMUNITY
 ======================= */
-router.get("/global", protect, getGlobalDiscussions);
+router.get("/global", protect, validate({ query: createPaginationQuerySchema(["popular"]).extend({ category: z.string().optional() }) }), getGlobalDiscussions);
 
 /* =======================
    CRUD

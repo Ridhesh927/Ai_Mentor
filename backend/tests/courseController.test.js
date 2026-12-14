@@ -8,6 +8,7 @@ const { Course, Module, Lesson, LessonContent } = associations;
 const { sequelize } = await import("../config/db.js");
 const { addLessonsSchema, updateLessonVideoSchema } = await import("../schemas/courseSchema.js");
 const validate = (await import("../middleware/validate.js")).default;
+const { createPaginationQuerySchema } = await import("../schemas/paginationSchema.js");
 const { protect, admin } = await import("../middleware/authMiddleware.js");
 const {
   addCourse,
@@ -112,20 +113,34 @@ after(() => {
   sequelize.transaction = originals.transaction;
 });
 
-test("getCourses sanitizes pagination and returns only formatted published courses", async () => {
+test("getCourses uses validated pagination and returns formatted published courses", async () => {
   let query;
+
   Course.findAndCountAll = async (options) => {
     query = options;
     return { rows: [course()], count: 1 };
   };
+
   const { state, res } = response();
-  await getCourses({ query: { page: "-4", limit: "0" } }, res);
+
+  await getCourses(
+    {
+      validatedQuery: {
+        page: 1,
+        limit: 10,
+        order: "DESC",
+      },
+    },
+    res,
+  );
+
   assert.deepEqual(query, {
     where: { status: "published" },
     order: [["createdAt", "ASC"]],
     limit: 10,
     offset: 0,
   });
+
   assert.equal(state.body.length, 1);
   assert.equal(state.body[0].lessonsCount, 2);
   assert.equal("status" in state.body[0], false);
@@ -756,4 +771,53 @@ test("updateLessonVideo route middleware blocks unauthenticated and non-admin us
   });
   assert.equal(nonAdminOutcome.state.statusCode, 403);
   assert.equal(adminNext, false);
+});
+
+const coursePaginationSchema = createPaginationQuerySchema(["createdAt"]);
+
+test("course pagination middleware accepts valid query parameters", () => {
+  const req = { query: { page: "2", limit: "20", sort: "createdAt", order: "ASC" } };
+  const { state, res } = response();
+  let nextCalled = false;
+
+  validate({ query: coursePaginationSchema })(req, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(nextCalled, true);
+  assert.deepEqual(req.validatedQuery, {
+    page: 2,
+    limit: 20,
+    sort: "createdAt",
+    order: "ASC",
+  });
+  assert.equal(state.statusCode, 200);
+});
+
+test("course pagination middleware rejects limit above maximum", () => {
+  const req = { query: { limit: "51" } };
+  const { state, res } = response();
+  let nextCalled = false;
+
+  validate({ query: coursePaginationSchema })(req, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(state.statusCode, 400);
+  assert.equal(state.body.error.code, "VALIDATION_ERROR");
+  assert.equal(nextCalled, false);
+});
+
+test("course pagination middleware rejects non-allow-listed sort fields", () => {
+  const req = { query: { sort: "password" } };
+  const { state, res } = response();
+  let nextCalled = false;
+
+  validate({ query: coursePaginationSchema })(req, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(state.statusCode, 400);
+  assert.equal(state.body.error.code, "VALIDATION_ERROR");
+  assert.equal(nextCalled, false);
 });

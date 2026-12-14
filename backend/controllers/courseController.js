@@ -51,21 +51,18 @@ const formatCourse = (course) => ({
   image: course.image,
   isBookmarked: course.isBookmarked,
 });
-
 const getCourses = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-
-    const sanitizedPage = page > 0 ? page : 1;
-    const sanitizedLimit = limit > 0 ? limit : 10;
-    const offset = (sanitizedPage - 1) * sanitizedLimit;
+    const { page, limit, sort, order } = req.validatedQuery;
+    const offset = (page - 1) * limit;
+    const sortField = sort || "createdAt";
+    const sortOrder = sort ? order : "ASC";
 
     const { rows } = await Course.findAndCountAll({
       where: { status: "published" },
-      order: [["createdAt", "ASC"]],
-      limit: sanitizedLimit,
-      offset: offset,
+      order: [[sortField, sortOrder]],
+      limit,
+      offset,
     });
 
     // Directly return the mapped array so the frontend doesn't break
@@ -85,6 +82,7 @@ const getCourses = async (req, res, next) => {
     );
   }
 };
+
 
 const getCourseById = async (req, res, next) => {
   try {

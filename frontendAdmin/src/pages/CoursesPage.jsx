@@ -229,8 +229,8 @@ function CoursesPage() {
     try {
       setLoading(true);
       const endpoint = searchQuery
-        ? `/admin/courses?search=${encodeURIComponent(searchQuery)}`
-        : "/admin/courses";
+       ? `/admin/courses?page=1&limit=50&search=${encodeURIComponent(searchQuery)}`
+       : "/admin/courses?page=1&limit=50";
       const response = await callApi(endpoint);
       const coursesList = Array.isArray(response?.data)
         ? response.data

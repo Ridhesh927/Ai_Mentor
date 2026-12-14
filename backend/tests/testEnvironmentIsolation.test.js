@@ -69,6 +69,7 @@ test("development mode skips Firebase initialization when credentials are missin
       env: {
         ...process.env,
         NODE_ENV: "development",
+        NEON_DATABASE_URL: "postgresql://test:test@test.invalid/test?sslmode=verify-full",
         FIREBASE_PROJECT_ID: "",
         FIREBASE_CLIENT_EMAIL: "",
         FIREBASE_PRIVATE_KEY: "",
@@ -79,3 +80,4 @@ test("development mode skips Firebase initialization when credentials are missin
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /controller-imported/);
 });
+

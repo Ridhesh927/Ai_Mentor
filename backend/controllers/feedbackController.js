@@ -102,30 +102,46 @@ export const submitFeedback = async (req, res, next) => {
 export const getCourseFeedback = async (req, res, next) => {
   try {
     const courseId = parseInt(req.params.courseId, 10);
+    const { page, limit, sort, order } = req.validatedQuery;
+    const offset = (page - 1) * limit;
+    const sortField = sort || "createdAt";
 
-    const feedbacks = await CourseFeedback.findAll({
-      where: { courseId },
-      order: [["createdAt", "DESC"]],
-    });
+    const [feedbacks, result, breakdownRows] = await Promise.all([
+      CourseFeedback.findAll({
+        where: { courseId },
+        order: [[sortField, order]],
+        limit,
+        offset,
+      }),
+      CourseFeedback.findAll({
+        where: { courseId },
+        attributes: [
+          [sequelize.fn("AVG", sequelize.col("rating")), "avgRating"],
+          [sequelize.fn("COUNT", sequelize.col("id")), "totalReviews"],
+        ],
+        raw: true,
+      }),
+      CourseFeedback.findAll({
+        where: { courseId },
+        attributes: [
+          "rating",
+          [sequelize.fn("COUNT", sequelize.col("id")), "count"],
+        ],
+        group: ["rating"],
+        raw: true,
+      }),
+    ]);
 
-    const result = await CourseFeedback.findAll({
-      where: { courseId },
-      attributes: [
-        [sequelize.fn("AVG", sequelize.col("rating")), "avgRating"],
-        [sequelize.fn("COUNT", sequelize.col("id")), "totalReviews"],
-      ],
-      raw: true,
-    });
-
-    // Rating breakdown: how many 1–5 star reviews
+    const totalReviews = parseInt(result[0]?.totalReviews || 0, 10);
     const breakdown = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    feedbacks.forEach((f) => {
-      breakdown[f.rating] = (breakdown[f.rating] || 0) + 1;
+
+    breakdownRows.forEach((row) => {
+      breakdown[row.rating] = parseInt(row.count, 10);
     });
 
     return res.json({
       avgRating: parseFloat(result[0]?.avgRating || 0).toFixed(1),
-      totalReviews: parseInt(result[0]?.totalReviews || 0, 10),
+      totalReviews,
       breakdown,
       reviews: feedbacks.map((f) => ({
         id: f.id,
@@ -136,6 +152,12 @@ export const getCourseFeedback = async (req, res, next) => {
         createdAt: f.createdAt,
         updatedAt: f.updatedAt,
       })),
+      pagination: {
+        page,
+        limit,
+        total: totalReviews,
+        totalPages: Math.ceil(totalReviews / limit),
+      },
     });
   } catch (error) {
     console.error("GET FEEDBACK ERROR:", error);

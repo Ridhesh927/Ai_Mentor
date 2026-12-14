@@ -1,4 +1,5 @@
 import express from "express";
+import { createPaginationQuerySchema } from "../schemas/paginationSchema.js";
 import {
   getCourses,
   getCourseById,
@@ -33,7 +34,7 @@ const router = express.Router();
 ======================= */
 
 // PUBLIC
-router.route("/").get(getCourses);
+router.route("/").get(validate({ query: createPaginationQuerySchema(["createdAt"]) }), getCourses);
 
 // PROTECTED (KEEP BEFORE :id)
 router.route("/my-courses").get(protect, getMyCourses);

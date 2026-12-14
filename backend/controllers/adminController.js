@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import Admin from "../models/Admin.js";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
@@ -168,9 +169,8 @@ const logoutAdmin = async (req, res) => {
 //
 const getAllEnrollments = async (req, res, next) => {
   try {
-    const { type = "stats" } = req.query;
-
-    // 👉 Fetch required data
+	const { type, page, limit, userId, courseId, order } = req.validatedQuery;
+        // 👉 Fetch required data
     const users = await User.findAll({
       attributes: ["id", "purchasedCourses", "email", "name"],
     });
@@ -231,9 +231,7 @@ const getAllEnrollments = async (req, res, next) => {
 
     //list
     if (type === "list") {
-      const page = parseInt(req.query.page) || 1;
-      const limit = Math.min(parseInt(req.query.limit) || 10, 50);
-
+      const offset = (page - 1) * limit;
       let enrollments = [];
 
       users.forEach((user) => {
@@ -251,12 +249,11 @@ const getAllEnrollments = async (req, res, next) => {
       });
 
       // 👉 Sort by latest purchase
-      enrollments.sort((a, b) => new Date(b.purchaseDate) - new Date(a.purchaseDate));
+      enrollments.sort((a, b) => order === "ASC" ? new Date(a.purchaseDate) - new Date(b.purchaseDate) : new Date(b.purchaseDate) - new Date(a.purchaseDate));
 
       const total = enrollments.length;
 
-      const start = (page - 1) * limit;
-      const paginatedData = enrollments.slice(start, start + limit);
+      const paginatedData = enrollments.slice(offset, offset + limit);
 
       return res.status(200).json({
         success: true,
@@ -269,14 +266,13 @@ const getAllEnrollments = async (req, res, next) => {
     }
     //list ends
 
-    //recent starts
-    if (type === "recent") {
-      const limit = Math.min(parseInt(req.query.limit) || 10, 20);
+  //recent starts
+  if (type === "recent") {
+    const recentLimit = Math.min(limit, 20);
+    let enrollments = [];
 
-      let enrollments = [];
-
-      users.forEach((user) => {
-        const purchased = user.purchasedCourses || [];
+    users.forEach((user) => {
+      const purchased = user.purchasedCourses || [];
 
         purchased.forEach((course) => {
           enrollments.push({
@@ -290,19 +286,19 @@ const getAllEnrollments = async (req, res, next) => {
       });
 
       // 🔥 Sort latest first
-      enrollments.sort((a, b) => new Date(b.purchaseDate) - new Date(a.purchaseDate));
+      enrollments.sort((a, b) => order === "ASC" ? new Date(a.purchaseDate) - new Date(b.purchaseDate) : new Date(b.purchaseDate) - new Date(a.purchaseDate));
 
       return res.status(200).json({
         success: true,
-        count: Math.min(limit, enrollments.length),
-        data: enrollments.slice(0, limit),
-      });
+	count: Math.min(recentLimit, enrollments.length),
+	data: enrollments.slice(0, recentLimit),
+              });
     }
     //recent ends
 
     //top courses start
     if (type === "top-courses") {
-      const limit = Math.min(parseInt(req.query.limit) || 5, 10);
+      const topLimit = Math.min(limit, 10);
 
       const courseCountMap = {};
 
@@ -335,17 +331,15 @@ const getAllEnrollments = async (req, res, next) => {
 
       return res.status(200).json({
         success: true,
-        count: Math.min(limit, result.length),
-        data: result.slice(0, limit),
+        count: Math.min(topLimit, result.length),
+	data: result.slice(0, topLimit),
       });
     }
     //top courses ends
 
     //user id starts
     if (type === "user") {
-      const { userId } = req.query;
-
-      if (!userId) {
+       if (!userId) {
         return forwardError(next, res, new BadRequestError("userId is required"));
       }
 
@@ -391,7 +385,6 @@ const getAllEnrollments = async (req, res, next) => {
 
     //course starts
     if (type === "course") {
-      const { courseId } = req.query;
 
       if (!courseId) {
         return forwardError(next, res, new BadRequestError("courseId is required"));
@@ -473,13 +466,17 @@ const getAllEnrollments = async (req, res, next) => {
 
 const getAllPayments = async (req, res, next) => {
   try {
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
-    const search = String(req.query.search || "")
-      .trim()
-      .toLowerCase();
+    const {
+     page,
+     limit,
+     search: searchQuery,
+     sort,
+     order,
+} = req.validatedQuery;
 
-    const users = await User.findAll({
+const search = String(searchQuery || "").trim().toLowerCase();
+const offset = (page - 1) * limit;
+const users = await User.findAll({
       attributes: ["id", "name", "email", "purchasedCourses"],
     });
 
@@ -546,14 +543,28 @@ const getAllPayments = async (req, res, next) => {
       });
     }
 
-    payments.sort((a, b) => new Date(b.purchaseDate || 0) - new Date(a.purchaseDate || 0));
+   const sortField = sort || "purchaseDate";
 
+payments.sort((a, b) => {
+  let comparison;
+
+  if (sortField === "purchaseDate") {
+    comparison =
+      new Date(a.purchaseDate || 0) - new Date(b.purchaseDate || 0);
+  } else if (sortField === "amount") {
+    comparison = Number(a.amount) - Number(b.amount);
+  } else {
+    comparison = String(a[sortField] || "").localeCompare(
+      String(b[sortField] || ""),
+    );
+  }
+
+  return order === "ASC" ? comparison : -comparison;
+});
     const total = payments.length;
     const totalAmount = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
-    const start = (page - 1) * limit;
-    const data = payments.slice(start, start + limit);
-
+    const data = payments.slice(offset, offset + limit);
     return res.status(200).json({
       success: true,
       page,
@@ -584,10 +595,34 @@ const getAllPayments = async (req, res, next) => {
 
 const getAllCourses = async (req, res, next) => {
   try {
-    const courses = await Course.findAll();
+    const { page, limit, sort, order, search } = req.validatedQuery;
+    const offset = (page - 1) * limit;
+
+    const where = search
+      ? {
+          [Op.or]: [
+            { title: { [Op.iLike]: `%${search}%` } },
+            { category: { [Op.iLike]: `%${search}%` } },
+          ],
+        }
+      : {};
+
+    const { rows, count } = await Course.findAndCountAll({
+      where,
+      order: [[sort || "createdAt", order]],
+      limit,
+      offset,
+    });
+
     res.status(200).json({
       success: true,
-      data: courses,
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total: count,
+        totalPages: Math.ceil(count / limit),
+      },
     });
   } catch (error) {
     console.error("GET COURSES ERROR:", error.message);
@@ -604,15 +639,41 @@ const getAllCourses = async (req, res, next) => {
     );
   }
 };
-
 const getAllUsers = async (req, res, next) => {
   try {
-    const users = await User.findAll({
-      attributes: ["id", "name", "email", "purchasedCourses", "createdAt"],
+    const { page, limit, sort, order, search, status } = req.validatedQuery;
+    const offset = (page - 1) * limit;
+
+    const where = {};
+
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { email: { [Op.iLike]: `%${search}%` } },
+      ];
+    }
+
+    if (status && status !== "all") {
+      where.status = status;
+    }
+
+    const { rows, count } = await User.findAndCountAll({
+      attributes: ["id", "name", "email", "status", "purchasedCourses", "createdAt"],
+      where,
+      order: [[sort || "createdAt", order]],
+      limit,
+      offset,
     });
+
     res.status(200).json({
       success: true,
-      data: users,
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total: count,
+        totalPages: Math.ceil(count / limit),
+      },
     });
   } catch (error) {
     console.error("GET USERS ERROR:", error.message);
@@ -629,7 +690,6 @@ const getAllUsers = async (req, res, next) => {
     );
   }
 };
-
 export {
   registerAdmin,
   loginAdmin,

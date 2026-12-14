@@ -93,7 +93,7 @@ const getCourseCommunityStats = async (req, res, next) => {
 const getCourseDiscussions = async (req, res, next) => {
   try {
     const { courseId } = req.params;
-    const { sort, page, limit } = req.query;
+    const { sort, page, limit } = req.validatedQuery || req.query || {};
 
     // Check if user is enrolled in the course
     const user = await User.findByPk(req.user.id);
@@ -116,7 +116,7 @@ const getCourseDiscussions = async (req, res, next) => {
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 10;
     const sanitizedPage = pageNum > 0 ? pageNum : 1;
-    const sanitizedLimit = limitNum > 0 ? limitNum : 10;
+    const sanitizedLimit = Math.min(limitNum > 0 ? limitNum : 10, 50);
     const offset = (sanitizedPage - 1) * sanitizedLimit;
 
     const { count, rows: posts } = await CommunityPost.findAndCountAll({
@@ -162,7 +162,7 @@ const getCourseDiscussions = async (req, res, next) => {
 // @access  Private
 const getGlobalDiscussions = async (req, res, next) => {
   try {
-    const { category, sort, page, limit } = req.query;
+    const { category, sort, page, limit } = req.validatedQuery;
 
     const where = { type: "global", hiddenAt: null };
     if (category && category !== "All Categories") {
@@ -173,7 +173,7 @@ const getGlobalDiscussions = async (req, res, next) => {
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 10;
     const sanitizedPage = pageNum > 0 ? pageNum : 1;
-    const sanitizedLimit = limitNum > 0 ? limitNum : 10;
+    const sanitizedLimit = Math.min(limitNum > 0 ? limitNum : 10, 50);
     const offset = (sanitizedPage - 1) * sanitizedLimit;
 
     const { count, rows: posts } = await CommunityPost.findAndCountAll({
@@ -633,13 +633,13 @@ const replyCommunityPost = async (req, res, next) => {
 // @access  Private
 const getAllCoursePosts = async (req, res, next) => {
   try {
-    const { sort, page, limit } = req.query;
+    const { sort, page, limit } = req.validatedQuery || req.query || {};
 
     // Pagination parameters
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 10;
     const sanitizedPage = pageNum > 0 ? pageNum : 1;
-    const sanitizedLimit = limitNum > 0 ? limitNum : 10;
+    const sanitizedLimit = Math.min(limitNum > 0 ? limitNum : 10, 50);
     const offset = (sanitizedPage - 1) * sanitizedLimit;
 
     const where = { type: "course", hiddenAt: null };
@@ -815,9 +815,12 @@ const reportContent = async (req, res, next) => {
 // @desc    Get all pending reports (admin only)
 // @route   GET /api/community/reports
 // @access  Private/Admin
-const getReports = async (_req, res, next) => {
+const getReports = async (req, res, next) => {
   try {
-    const reports = await Report.findAll({
+    const { page, limit } = req.validatedQuery;
+    const offset = (page - 1) * limit;
+
+    const { rows: reports, count } = await Report.findAndCountAll({
       where: { status: "pending" },
       include: [
         { model: User, as: "reporter", attributes: ["id", "name", "email"] },
@@ -829,6 +832,15 @@ const getReports = async (_req, res, next) => {
         },
       ],
       order: [["createdAt", "DESC"]],
+      limit,
+      offset,
+    });
+
+    res.set({
+      "X-Total-Count": count,
+      "X-Page": page,
+      "X-Limit": limit,
+      "X-Pages": Math.ceil(count / limit),
     });
 
     res.json(reports);

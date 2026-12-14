@@ -252,7 +252,7 @@ function UsersPage() {
       setLoading(true);
 
       const [usersResult, adminsResult] = await Promise.allSettled([
-        callApi(`/admin/users?limit=1000&search=${debouncedSearch}&status=${statusFilter}`),
+        callApi(`/admin/users?page=1&limit=50&search=${debouncedSearch}&status=${statusFilter}`),
         callApi("/admin/admins"),
       ]);
 
