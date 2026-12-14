@@ -109,12 +109,9 @@ export const askAssistantAI = async ({
     return {
       ok: true,
       text: data.reply,
-<<<<<<< HEAD
       route: safeRoute,
-=======
       refused: data.refused === true,
       route: data.route,
->>>>>>> upstream/main
     };
   } catch (error) {
     const category =
