@@ -6,11 +6,12 @@ import buildLogger from "../utils/logger.js";
 const log = buildLogger("DB");
 
 const isTestEnvironment = process.env.NODE_ENV === "test";
-const isProduction = process.env.NODE_ENV === "production";
 
 if (!isTestEnvironment) {
   dotenv.config();
 }
+
+const isProduction = process.env.NODE_ENV === "production";
 
 // Tests use inert local metadata and never inherit production database settings.
 const connectionString = isTestEnvironment ? null : process.env.NEON_DATABASE_URL;
@@ -94,7 +95,7 @@ if (isTestEnvironment && process.env.TEST_DB_DIALECT === "sqlite") {
 } else if (isTestEnvironment) {
   sequelize = new Sequelize("ai_mentor_test", "test_user", "test_password", {
     host: "127.0.0.1",
-    port: 5432,
+    port: Number(process.env.TEST_DB_PORT || 5432),
     dialect: "postgres",
     logging: false,
   });

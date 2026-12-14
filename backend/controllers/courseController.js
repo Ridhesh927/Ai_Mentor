@@ -1,9 +1,8 @@
-import { getAccessToken } from "../utils/oauthClient.js";
 import { Course, Module, Lesson, LessonContent } from "../models/modelAssociations.js";
 import { sequelize } from "../config/db.js";
 import { sendServerError, logServerError, dependencyFailure } from "../utils/apiError.js";
 import { courseDuration } from "../utils/courseDuration.js";
-import { getAIServiceHeaders } from "../utils/aiService.js";
+import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 import { AppError, ForbiddenError, NotFoundError, forwardError } from "../utils/error.js";
 import buildLogger from "../utils/logger.js";
 
@@ -647,9 +646,9 @@ const generateCourseSyllabusWithAI = async (req, res, next) => {
     if (!course) return forwardError(next, res, new NotFoundError("Course not found"));
 
     // 1. Get OAuth2 service token and call Python AI Service
-    const accessToken = await getAccessToken().catch(() => null);
+    const aiHeaders = await getAIServiceHeaders().catch(() => null);
 
-    if (!accessToken) {
+    if (!aiHeaders) {
       logServerError(req, dependencyFailure("AI_SERVICE_AUTH_FAILED"), "generateSyllabus.auth");
       return syllabusUnavailable(req, res);
     }
@@ -658,8 +657,7 @@ const generateCourseSyllabusWithAI = async (req, res, next) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        ...getAIServiceHeaders(),
+        ...aiHeaders,
       },
       body: JSON.stringify({
         course_title: course.title,

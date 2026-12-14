@@ -910,6 +910,11 @@ export default function Learning() {
     volume,
   ]);
 
+  const progressHandler = useRef(handleProgress);
+  useEffect(() => {
+    progressHandler.current = handleProgress;
+  });
+
   // Preserve playback position and state across tab visibility changes
   useEffect(() => {
     const lessonId = learningData?.currentLesson?.id;
@@ -944,7 +949,7 @@ export default function Learning() {
             saved.currentTime < video.duration
           ) {
             video.currentTime = saved.currentTime;
-            handleProgress();
+            progressHandler.current();
           }
           if (saved.wasPlaying && video.paused && !isCelebrityModalOpen && !isFlashcardStudyOpen) {
             setIsPlaying(true);

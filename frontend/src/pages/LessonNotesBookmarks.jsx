@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Bookmark, BookmarkCheck, FileText, Save, Trash2 } from "lucide-react";
-import { apiFetch } from "../../lib/api";
+import { apiFetch } from "../lib/api";
 
 /*
  * LessonNotesBookmarks
