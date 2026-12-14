@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Bookmark, BookmarkCheck, FileText, Save, Trash2 } from "lucide-react";
 import { apiFetch } from "../lib/api";
 
