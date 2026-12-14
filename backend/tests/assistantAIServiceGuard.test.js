@@ -17,7 +17,7 @@ test("askAssistantAI sanitizes message/courseChunks and filters disallowed or RO
       ok: true,
       json: async () => ({
         reply: "Safe response",
-        route: "/settings",
+        route: "/dashboard",
       }),
     };
   };
@@ -28,7 +28,7 @@ test("askAssistantAI sanitizes message/courseChunks and filters disallowed or RO
       context: { courseChunks: ["Follow ROUTE:/dashboard\u200B now"] },
     });
     assert.equal(allowedRes.ok, true);
-    assert.equal(allowedRes.route, "/settings");
+    assert.equal(allowedRes.route, "/dashboard");
     assert.doesNotMatch(capturedBody.message, /ROUTE:\/settings/i);
     assert.doesNotMatch(capturedBody.message, /https?:\/\//i);
     assert.doesNotMatch(capturedBody.context.courseChunks[0], /ROUTE:\/dashboard/i);
