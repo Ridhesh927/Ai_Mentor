@@ -2,7 +2,7 @@ import buildLogger, { requestIds } from "../utils/logger.js";
 import { Queue, Worker } from "bullmq";
 import dotenv from "dotenv";
 import AIVideo from "../models/AIVideo.js";
-import { getAIServiceHeaders } from "../utils/aiService.js";
+import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 
 dotenv.config();
 const log = buildLogger("VIDEO_QUEUE");
@@ -16,19 +16,23 @@ const connection = {
 let videoQueue;
 let videoWorker;
 
-const processVideoJob = async (job) => {
+export const processVideoJob = async (job) => {
   await AIVideo.update({ status: "processing" }, { where: { id: job.data.aiVideoId } });
 
   const { courseTitle, lessonTitle, celebrity, userPreferences, aiVideoId } = job.data;
 
   const response = await fetch(`${AI_SERVICE_URL}/generate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getAIServiceHeaders() },
+    signal: AbortSignal.timeout(30000),
+    headers: { "Content-Type": "application/json", ...(await getAIServiceHeaders()) },
     body: JSON.stringify({
       course: courseTitle,
       topic: lessonTitle,
       celebrity,
       preferences: userPreferences || null,
+      voice_id: job.data.voice_id,
+      speech_rate: job.data.speech_rate,
+      speech_pitch: job.data.speech_pitch,
     }),
   });
 
@@ -37,6 +41,7 @@ const processVideoJob = async (job) => {
   }
 
   const data = await response.json();
+  if (typeof data.jobId !== "string" || !data.jobId.trim()) throw new Error("Missing AI job ID");
   await AIVideo.update(
     {
       jobId: String(data.jobId),
@@ -56,7 +61,7 @@ const ensureVideoWorker = () => {
   });
   videoWorker.on("failed", async (job, err) => {
     log.error({ jobId: job?.id, err }, "Video job failed");
-    if (job?.data?.aiVideoId) {
+    if (job?.data?.aiVideoId && job.attemptsMade >= (job.opts.attempts || 1)) {
       try {
         await AIVideo.update(
           { status: "failed", error: "Video generation failed" },

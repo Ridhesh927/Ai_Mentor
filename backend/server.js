@@ -16,6 +16,7 @@ import userRoutes from "./routes/userRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
 import sidebarRoutes from "./routes/sidebarRoutes.js";
+import { closeVideoQueue } from "./queues/videoQueue.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import flashcardRoutes from "./routes/flashcardRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
@@ -174,6 +175,7 @@ const shutdown = createGracefulShutdown({
   exit: exitServer,
   getServer: () => server,
   database: sequelize,
+  afterDrain: closeVideoQueue,
   timeoutMs: SHUTDOWN_TIMEOUT,
   logger: { log: (message) => log.info(message), error: (message) => log.error(message) },
 });
@@ -190,17 +192,6 @@ const startServer = async () => {
     log.info("Connecting to database...");
 
     await connectDB();
-
-    const isDevelopment = process.env.NODE_ENV !== "production";
-    const syncOptions = isDevelopment ? { alter: true } : {};
-
-    await sequelize.sync(syncOptions);
-
-    log.info(
-      isDevelopment
-        ? "Database schema synchronized (development auto-alter enabled)"
-        : "Database schema synchronized",
-    );
 
     server = http.createServer(app);
 

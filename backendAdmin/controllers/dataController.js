@@ -1,6 +1,10 @@
 import { User, Course, CommunityPost, Report } from "../models/index.js";
 import { sequelize } from "../config/db.js";
 import { sendServerError } from "../utils/apiError.js";
+import { buildPaginationMeta, parseReportQuery } from "../utils/reportQuery.js";
+
+const COMMUNITY_REPORT_STATUSES = ["pending", "resolved", "rejected", "dismissed"];
+
 export const getAllEnrollments = async (req, res) => {
   try {
     const { type = "stats" } = req.query;
@@ -140,9 +144,18 @@ export const getAllPayments = async (req, res) => {
 
 export const getAllReports = async (req, res) => {
   try {
-    const reports = await Report.findAll({
+    const parsed = parseReportQuery(req.query, COMMUNITY_REPORT_STATUSES);
+    if (!parsed.ok) {
+      return res.status(400).json({
+        success: false,
+        message: parsed.message,
+      });
+    }
+
+    const { count, rows } = await Report.findAndCountAll({
+      where: parsed.where,
       include: [
-        { model: User, as: "reporter", attributes: ["id", "name", "email"] },
+        { model: User, as: "reporter", attributes: ["id", "name"] },
         {
           model: CommunityPost,
           as: "post",
@@ -150,9 +163,24 @@ export const getAllReports = async (req, res) => {
           include: [{ model: User, as: "author", attributes: ["id", "name"] }],
         },
       ],
-      order: [["createdAt", "DESC"]],
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
+      ],
+      limit: parsed.limit,
+      offset: parsed.offset,
+      distinct: true,
     });
-    res.json({ success: true, data: reports });
+
+    res.json({
+      success: true,
+      data: rows,
+      pagination: buildPaginationMeta({
+        page: parsed.page,
+        limit: parsed.limit,
+        total: count,
+      }),
+    });
   } catch (error) {
     return sendServerError(req, res, error, "dataController.getAllReports");
   }
