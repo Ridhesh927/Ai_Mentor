@@ -2,7 +2,7 @@ PyJWT>=2.8.0,<3.0.0
 cryptography>=42.0.0,<46.0.0
 cloudinary==1.47.0
 edge-tts==7.3.1
-fastapi==0.162.5
+fastapi==0.168.0
 google-genai==3.3.0
 groq==0.37.1
 httpx==0.29.0
