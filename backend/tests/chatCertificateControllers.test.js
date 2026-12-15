@@ -264,7 +264,6 @@ test("certificate generation validates required course, ownership, name, and com
   assert.equal(outcome.state.statusCode, 403);
 });
 
-
 test("completed course generation returns a downloadable PDF", async () => {
   Course.findByPk = async () => ({ lessonsCount: 2, title: "Node" });
   const { state, res } = response();
@@ -319,14 +318,6 @@ test("certificate generation returns a safe error when course lookup fails", asy
 });
 
 test("invalid AI service route is dropped and empty replies use a localization key", async () => {
-  const source = await import("node:fs/promises").then(({ readFile }) =>
-    readFile(new URL("../controllers/chatController.js", import.meta.url), "utf8"),
-  );
-  assert.match(source, /Object\.values\(APP_ROUTES\)\.includes\(result\.route\)/);
-  assert.match(source, /assistant\.responses\.empty_response/);
-}); [
-       
-  
   const source = await import("node:fs/promises").then(({ readFile }) =>
     readFile(new URL("../controllers/chatController.js", import.meta.url), "utf8"),
   );

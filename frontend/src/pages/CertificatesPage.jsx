@@ -1,4 +1,3 @@
-
 import { apiFetch as fetch } from "../lib/api";
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
@@ -141,10 +140,7 @@ const CertificatesPage = () => {
 
       a.href = url;
 
-      const safeName = (selectedCourse.courseTitle || "Course").replace(
-        /[^a-zA-Z0-9]/g,
-        "_",
-      );
+      const safeName = (selectedCourse.courseTitle || "Course").replace(/[^a-zA-Z0-9]/g, "_");
 
       a.download = `Certificate_${safeName}.pdf`;
 
@@ -252,14 +248,10 @@ const CertificatesPage = () => {
                   {s.label}
                 </span>
 
-                <div className={`${s.bg} p-2.5 rounded-xl`}>
-                  {s.icon}
-                </div>
+                <div className={`${s.bg} p-2.5 rounded-xl`}>{s.icon}</div>
               </div>
 
-              <span className={`text-3xl font-bold ${s.color}`}>
-                {s.value}
-              </span>
+              <span className={`text-3xl font-bold ${s.color}`}>{s.value}</span>
             </div>
           ))}
         </div>
@@ -325,9 +317,7 @@ const CertificatesPage = () => {
 
                     <div className="h-0.5 w-16 bg-gradient-to-r from-indigo-400 to-purple-400 mx-auto mb-4 rounded-full" />
 
-                    <p className="text-[11px] text-gray-400 mb-1">
-                      This is to certify that
-                    </p>
+                    <p className="text-[11px] text-gray-400 mb-1">This is to certify that</p>
 
                     <p className="text-base font-extrabold text-gray-800 dark:text-white mb-0.5 italic">
                       Sample Learner
@@ -335,9 +325,7 @@ const CertificatesPage = () => {
 
                     <div className="h-px w-28 bg-gray-300 dark:bg-gray-600 mx-auto mb-3" />
 
-                    <p className="text-[11px] text-gray-400 mb-1">
-                      has successfully completed
-                    </p>
+                    <p className="text-[11px] text-gray-400 mb-1">has successfully completed</p>
 
                     <p className="text-[13px] font-bold text-indigo-600 dark:text-indigo-400 mb-3">
                       Sample Course
@@ -359,13 +347,9 @@ const CertificatesPage = () => {
                       </div>
 
                       <div className="flex flex-col items-center text-center">
-                        <p className="text-[8px] font-semibold text-indigo-500">
-                          SAMPLE PREVIEW
-                        </p>
+                        <p className="text-[8px] font-semibold text-indigo-500">SAMPLE PREVIEW</p>
 
-                        <p className="text-[8px] text-gray-400 mt-0.5">
-                          Not issued
-                        </p>
+                        <p className="text-[8px] text-gray-400 mt-0.5">Not issued</p>
                       </div>
 
                       <div className="text-right">
@@ -396,8 +380,7 @@ const CertificatesPage = () => {
                   disabled
                   className="mt-5 group relative inline-flex items-center gap-2.5 px-7 py-3 rounded-2xl font-semibold text-sm overflow-hidden transition-all duration-300 shadow-lg opacity-60 cursor-not-allowed"
                   style={{
-                    background:
-                      "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a78bfa 100%)",
+                    background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a78bfa 100%)",
                     color: "white",
                   }}
                 >
@@ -471,16 +454,11 @@ const CertificatesPage = () => {
 
                       <span
                         className={`font-bold ${
-                          course.isCompleted
-                            ? "text-[#28A745]"
-                            : "text-blue-500"
+                          course.isCompleted ? "text-[#28A745]" : "text-blue-500"
                         }`}
                       >
                         {course.totalLessons > 0
-                          ? Math.round(
-                              (course.completedLessons / course.totalLessons) *
-                                100,
-                            )
+                          ? Math.round((course.completedLessons / course.totalLessons) * 100)
                           : 0}
                         %
                       </span>
@@ -496,11 +474,7 @@ const CertificatesPage = () => {
                         style={{
                           width: `${
                             course.totalLessons > 0
-                              ? Math.round(
-                                  (course.completedLessons /
-                                    course.totalLessons) *
-                                    100,
-                                )
+                              ? Math.round((course.completedLessons / course.totalLessons) * 100)
                               : 0
                           }%`,
                         }}
@@ -509,8 +483,7 @@ const CertificatesPage = () => {
 
                     <div className="flex items-center gap-1 mt-1.5 text-xs text-[#2D3436]/50 dark:text-gray-500">
                       <FileText className="w-3 h-3" />
-                      {course.completedLessons}/{course.totalLessons}{" "}
-                      {t("certificates.lessons")}
+                      {course.completedLessons}/{course.totalLessons} {t("certificates.lessons")}
                     </div>
                   </div>
 
@@ -638,16 +611,14 @@ const CertificatesPage = () => {
             className="relative w-full max-w-2xl mx-auto"
             onClick={(e) => e.stopPropagation()}
             style={{
-              animation:
-                "certZoomIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both",
+              animation: "certZoomIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both",
             }}
           >
             {/* Glow Ring */}
             <div
               className="absolute -inset-1 rounded-3xl opacity-60 blur-lg"
               style={{
-                background:
-                  "linear-gradient(135deg, #6366f1, #8b5cf6, #06b6d4)",
+                background: "linear-gradient(135deg, #6366f1, #8b5cf6, #06b6d4)",
               }}
             />
 
@@ -683,11 +654,9 @@ const CertificatesPage = () => {
                     return;
                   }
 
-                  const x =
-                    ((pointer.clientX - rect.left) / rect.width - 0.5) * 18;
+                  const x = ((pointer.clientX - rect.left) / rect.width - 0.5) * 18;
 
-                  const y =
-                    ((pointer.clientY - rect.top) / rect.height - 0.5) * -18;
+                  const y = ((pointer.clientY - rect.top) / rect.height - 0.5) * -18;
 
                   card.style.transform = `perspective(900px) rotateY(${x}deg) rotateX(${y}deg) scale(1.02)`;
                   card.__tiltFrame = null;
@@ -704,16 +673,14 @@ const CertificatesPage = () => {
                 card.__tiltRect = null;
                 card.__tiltPointer = null;
                 card.style.willChange = "";
-                card.style.transform =
-                  "perspective(900px) rotateY(0deg) rotateX(0deg) scale(1)";
+                card.style.transform = "perspective(900px) rotateY(0deg) rotateX(0deg) scale(1)";
               }}
             >
               {/* Top Gradient Bar */}
               <div
                 className="h-3"
                 style={{
-                  background:
-                    "linear-gradient(90deg, #6366f1, #8b5cf6, #06b6d4)",
+                  background: "linear-gradient(90deg, #6366f1, #8b5cf6, #06b6d4)",
                 }}
               />
 
@@ -760,9 +727,7 @@ const CertificatesPage = () => {
                   }}
                 />
 
-                <p className="text-sm text-gray-400 mb-2">
-                  This is to certify that
-                </p>
+                <p className="text-sm text-gray-400 mb-2">This is to certify that</p>
 
                 <p
                   className="text-2xl font-extrabold text-gray-800 mb-1 italic"
@@ -784,9 +749,8 @@ const CertificatesPage = () => {
                 <p className="text-xs text-gray-400 mb-4">Program</p>
 
                 <p className="text-xs text-gray-400 italic max-w-md mx-auto mb-6 leading-relaxed">
-                  This certificate acknowledges the successful completion of
-                  all required coursework and assessments. The recipient has
-                  demonstrated proficiency in the subject matter.
+                  This certificate acknowledges the successful completion of all required coursework
+                  and assessments. The recipient has demonstrated proficiency in the subject matter.
                 </p>
 
                 {/* Bottom Section */}
@@ -806,13 +770,9 @@ const CertificatesPage = () => {
                   </div>
 
                   <div className="flex flex-col items-center text-center">
-                    <p className="text-xs font-semibold text-indigo-500">
-                      CERTIFICATE PREVIEW
-                    </p>
+                    <p className="text-xs font-semibold text-indigo-500">CERTIFICATE PREVIEW</p>
 
-                    <p className="text-[9px] text-gray-400 mt-1">
-                      Not an issued certificate
-                    </p>
+                    <p className="text-[9px] text-gray-400 mt-1">Not an issued certificate</p>
                   </div>
 
                   <div className="text-right">
@@ -820,9 +780,7 @@ const CertificatesPage = () => {
                       Certificate ID
                     </p>
 
-                    <p className="text-sm font-medium text-gray-500">
-                      Not available
-                    </p>
+                    <p className="text-sm font-medium text-gray-500">Not available</p>
                   </div>
                 </div>
               </div>
@@ -834,29 +792,28 @@ const CertificatesPage = () => {
                 </span>
               </div>
             </div>
-{/* Print Preview Button */}
-<div
-  style={{
-    position: "relative",
-    zIndex: 999999,
-    pointerEvents: "auto",
-    textAlign: "center",
-    marginTop: "20px",
-  }}
->
-  <button
-    type="button"
-    onClick={() => window.print()}
-    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition"
-  >
-    Print Preview
-  </button>
-</div>
+            {/* Print Preview Button */}
+            <div
+              style={{
+                position: "relative",
+                zIndex: 999999,
+                pointerEvents: "auto",
+                textAlign: "center",
+                marginTop: "20px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition"
+              >
+                Print Preview
+              </button>
+            </div>
 
             {/* Caption */}
             <p className="text-center text-white/40 text-xs mt-4 tracking-wide print:hidden">
-              🏆 This is a preview of the certificate you&apos;ll receive upon
-              completing a course
+              🏆 This is a preview of the certificate you&apos;ll receive upon completing a course
             </p>
           </div>
 
@@ -938,14 +895,11 @@ const CertificatesPage = () => {
               />
 
               <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Minor spelling corrections are allowed. Completely different
-                names are not allowed.
+                Minor spelling corrections are allowed. Completely different names are not allowed.
               </p>
 
               {nameError && (
-                <div className="mt-3 text-sm text-red-500 font-medium">
-                  {nameError}
-                </div>
+                <div className="mt-3 text-sm text-red-500 font-medium">{nameError}</div>
               )}
             </div>
 
@@ -957,11 +911,7 @@ const CertificatesPage = () => {
             >
               {downloadingId === selectedCourse?.courseId ? (
                 <>
-                  <LoadingSpinner
-                    variant="compact"
-                    light
-                    label="Generating certificate"
-                  />
+                  <LoadingSpinner variant="compact" light label="Generating certificate" />
                   Generating PDF...
                 </>
               ) : (
