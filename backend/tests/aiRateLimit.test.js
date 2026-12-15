@@ -138,6 +138,10 @@ after(async () => {
   Lesson.findByPk = originals.findByPkLesson;
   Preferences.findOne = originals.findOnePreferences;
   globalThis.fetch = originals.fetch;
+  for (const [key, value] of Object.entries(originalOAuthEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   await closeVideoQueue();
   await new Promise((resolve) => server.close(resolve));
 });
@@ -349,6 +353,7 @@ test("real database-backed concurrency test: creates only one DB record and one 
         type: DataTypes.INTEGER,
         allowNull: false,
       },
+      voiceKey: { type: DataTypes.STRING, defaultValue: "", allowNull: false },
       celebrity: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -378,7 +383,7 @@ test("real database-backed concurrency test: creates only one DB record and one 
       indexes: [
         {
           unique: true,
-          fields: ["courseId", "lessonId", "celebrity"],
+          fields: ["courseId", "lessonId", "celebrity", "voiceKey"],
         },
       ],
     },

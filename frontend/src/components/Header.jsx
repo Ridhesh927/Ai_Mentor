@@ -11,7 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import ThemeToggle from "../components/common/ThemeToggle";
 import { useSidebar } from "../context/SidebarContext";
 import { useTranslation } from "react-i18next";
@@ -25,7 +25,7 @@ import {
   clearAllNotificationsApi,
 } from "../service/notificationService";
 import toast from "react-hot-toast";
-
+import CommandPalette from "./command/CommandPalette";
 const Header = () => {
   const { t } = useTranslation();
   const { sidebarOpen, setSidebarOpen, sidebarCollapsed } = useSidebar();
@@ -37,6 +37,29 @@ const Header = () => {
   const notificationRef = useRef(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  const commandPaletteTriggerRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        const target = event.target;
+        const isTyping =
+          target instanceof HTMLElement &&
+          (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+        if (isTyping || !isAuthenticated) return;
+
+        event.preventDefault();
+        setCommandPaletteOpen((open) => !open);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAuthenticated]);
 
   // Notifications State
   const [notifications, setNotifications] = useState([]);
@@ -184,17 +207,22 @@ const Header = () => {
               )}
             </button>
 
-            {/* Search Bar */}
-            <div className="relative hidden w-full max-w-lg md:block transition-all duration-300">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <Search className="h-[18px] w-[18px] text-muted-foreground opacity-70" />
-              </div>
-              <input
-                type="text"
-                placeholder="Search mentors, topics, or projects..."
-                className="block w-full pl-10 pr-4 py-2.5 border border-border/80 rounded-2xl leading-5 bg-canvas-alt/50 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#2f5cc4]/30 focus:border-[#2f5cc4]/50 sm:text-sm transition-all shadow-sm"
-              />
-            </div>
+            {/* Command Palette Trigger */}
+            <button
+              type="button"
+              ref={commandPaletteTriggerRef}
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="relative hidden w-full max-w-lg md:flex items-center gap-3 rounded-2xl border border-border/80 bg-canvas-alt/50 px-3.5 py-2.5 text-left shadow-sm transition-all hover:border-[#2f5cc4]/50 hover:bg-canvas-alt focus:outline-none focus:ring-2 focus:ring-[#2f5cc4]/30"
+            >
+              <Search className="h-[18px] w-[18px] text-muted-foreground opacity-70" />
+              <span className="flex-1 text-sm text-muted-foreground">
+                Search pages and commands...
+              </span>
+              <kbd className="rounded-md border border-border bg-card px-2 py-1 text-xs text-muted-foreground">
+                Ctrl K
+              </kbd>
+            </button>
           </div>
 
           {/* Action Buttons & Profile */}
@@ -375,26 +403,28 @@ const Header = () => {
                     </div>
 
                     <div className="p-2 text-left">
-                      <button
-                        onClick={() => {
-                          navigate("/settings");
-                          setDropdownOpen(false);
-                        }}
-                        className="group flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-main transition-colors hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-300"
+                      <Link
+                        to="/settings"
+                        onClick={() => setDropdownOpen(false)}
+                        className="group flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-main transition-colors hover:bg-blue-500/10 hover:text-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3867D6] dark:hover:text-blue-300"
                       >
-                        <User className="mr-3 w-4 h-4 group-hover:scale-110 transition-transform" />{" "}
+                        <User
+                          className="mr-3 w-4 h-4 group-hover:scale-110 transition-transform"
+                          aria-hidden="true"
+                        />{" "}
                         {t("nav.profile")}
-                      </button>
-                      <button
-                        onClick={() => {
-                          navigate("/settings");
-                          setDropdownOpen(false);
-                        }}
-                        className="group mt-1 flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-main transition-colors hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-300"
+                      </Link>
+                      <Link
+                        to="/settings"
+                        onClick={() => setDropdownOpen(false)}
+                        className="group mt-1 flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-main transition-colors hover:bg-blue-500/10 hover:text-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3867D6] dark:hover:text-blue-300"
                       >
-                        <Settings className="mr-3 w-4 h-4 group-hover:rotate-45 transition-transform" />{" "}
+                        <Settings
+                          className="mr-3 w-4 h-4 group-hover:rotate-45 transition-transform"
+                          aria-hidden="true"
+                        />{" "}
                         {t("nav.settings")}
-                      </button>
+                      </Link>
 
                       <div className="my-2 border-t border-border/50 mx-2" />
 
@@ -413,6 +443,7 @@ const Header = () => {
           </div>
         </div>
       </header>
+      <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
       {showLogoutConfirm && (
         <Modal
           open={showLogoutConfirm}

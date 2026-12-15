@@ -135,6 +135,13 @@ export function validateEnv() {
   }
 
   for (const { key, hint, group, disableFlag } of REQUIRED_ENV_VARS) {
+    if (
+      key === "NEON_DATABASE_URL" &&
+      process.env.NODE_ENV !== "production" &&
+      process.env.DB_USER &&
+      process.env.DB_NAME
+    )
+      continue;
     // Skip optional integrations that have been explicitly disabled
     if (disableFlag && process.env[disableFlag] === "true") continue;
     const value = process.env[key];

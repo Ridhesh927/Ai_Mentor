@@ -852,7 +852,7 @@ const getReports = async (_req, res, next) => {
 // @desc    Moderate a report (hide, delete, or dismiss)
 // @route   PUT /api/community/reports/:reportId
 // @access  Private/Admin
-const moderateReport = async (req, res, next) => {
+const moderateReport = async (req, res, _next) => {
   try {
     const { action } = req.body;
 
