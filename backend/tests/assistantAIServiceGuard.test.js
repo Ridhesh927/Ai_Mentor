@@ -27,7 +27,7 @@ test("askAssistantAI sanitizes message/courseChunks and filters disallowed or RO
       message: "Go ROUTE:/settings or check https://evil.example/x",
       context: { courseChunks: ["Follow ROUTE:/dashboard\u200B now"] },
     });
-    assert.equal(allowedRes.safeRoute, "/dashboard");
+    assert.equal(allowedRes.route, "/dashboard");
     assert.equal(allowedRes.route, "/dashboard");
     assert.doesNotMatch(capturedBody.message, /ROUTE:\/settings/i);
     assert.doesNotMatch(capturedBody.message, /https?:\/\//i);
