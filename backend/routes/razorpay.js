@@ -124,7 +124,6 @@ router.post(
         }
       }
 
-
       const cacheExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
       const options = {
@@ -223,11 +222,7 @@ router.post(
             !concurrentPayment.cacheExpiresAt ||
             new Date(concurrentPayment.cacheExpiresAt) > new Date();
 
-          if (
-            hasCachedPayload &&
-            isNotExpired &&
-            concurrentPayment.status !== "failed"
-          ) {
+          if (hasCachedPayload && isNotExpired && concurrentPayment.status !== "failed") {
             return res.status(200).json(concurrentPayment.cachedResponse);
           }
 

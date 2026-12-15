@@ -1,4 +1,3 @@
-
 "use strict";
 
 const crypto = require("node:crypto");
@@ -11,9 +10,7 @@ const newIndexName = "payments_user_gateway_idempotency_unique";
 const getFieldName = (field) => field.attribute || field.name;
 
 const isSingleKeyIndex = (index) =>
-  index.unique &&
-  index.fields.length === 1 &&
-  getFieldName(index.fields[0]) === "idempotencyKey";
+  index.unique && index.fields.length === 1 && getFieldName(index.fields[0]) === "idempotencyKey";
 
 const isCompositeIndex = (index) =>
   index.unique &&
@@ -28,31 +25,23 @@ const makeRequestHash = (payment) => {
     courseId: Number(payment.courseId),
     amount: Number(payment.amount),
     currency:
-        payment.gateway === "razorpay"
-            ? (payment.currency || "INR").toUpperCase()
-            : (payment.currency || "inr").toLowerCase(),
-    };
+      payment.gateway === "razorpay"
+        ? (payment.currency || "INR").toUpperCase()
+        : (payment.currency || "inr").toLowerCase(),
+  };
 
-  if (
-    !Number.isFinite(request.courseId) ||
-    !Number.isFinite(request.amount)
-  ) {
+  if (!Number.isFinite(request.courseId) || !Number.isFinite(request.amount)) {
     throw new Error(`Cannot backfill requestHash for payment ${payment.id}`);
   }
 
-  return crypto
-    .createHash("sha256")
-    .update(JSON.stringify(request))
-    .digest("hex");
+  return crypto.createHash("sha256").update(JSON.stringify(request)).digest("hex");
 };
 
 module.exports = {
   async up(queryInterface, Sequelize) {
     const tables = await queryInterface.showAllTables();
     const tableExists = tables.some(
-      (table) =>
-        (typeof table === "string" ? table : table.tableName).toLowerCase() ===
-        "payments",
+      (table) => (typeof table === "string" ? table : table.tableName).toLowerCase() === "payments",
     );
 
     if (!tableExists) {
@@ -67,27 +56,17 @@ module.exports = {
         allowNull: true,
       });
 
-      await queryInterface.recordOwnership(
-        migrationName,
-        "column",
-        "requestHash",
-      );
+      await queryInterface.recordOwnership(migrationName, "column", "requestHash");
 
       description = await queryInterface.describeTable("Payments");
     }
     if (!description.stripeIdempotencyKey) {
-        await queryInterface.addColumn("Payments", "stripeIdempotencyKey", {
-            type: Sequelize.STRING(255),
-            allowNull: true,
-        });
+      await queryInterface.addColumn("Payments", "stripeIdempotencyKey", {
+        type: Sequelize.STRING(255),
+        allowNull: true,
+      });
 
-        await queryInterface.recordOwnership(
-            migrationName,
-            "column",
-            "stripeIdempotencyKey",
-        );
-
-       
+      await queryInterface.recordOwnership(migrationName, "column", "stripeIdempotencyKey");
     }
 
     // Backfill using exactly the same SHA-256 input structure as the routes.
@@ -118,13 +97,8 @@ module.exports = {
 
     if (oldIndex) {
       await queryInterface.removeIndex("Payments", oldIndex.name);
-      await queryInterface.recordOwnership(
-        migrationName,
-        "removed-index",
-        oldIndex.name,
-      );
+      await queryInterface.recordOwnership(migrationName, "removed-index", oldIndex.name);
     }
-
 
     const refreshedIndexes = await queryInterface.showIndex("Payments");
     const compositeIndex = refreshedIndexes.find(isCompositeIndex);
@@ -145,23 +119,15 @@ module.exports = {
         );
       }
 
-      await queryInterface.addIndex(
-        "Payments",
-        ["userId", "gateway", "idempotencyKey"],
-        {
-          name: newIndexName,
-          unique: true,
-        },
-      );
+      await queryInterface.addIndex("Payments", ["userId", "gateway", "idempotencyKey"], {
+        name: newIndexName,
+        unique: true,
+      });
 
-      await queryInterface.recordOwnership(
-        migrationName,
-        "index",
-        newIndexName,
-      );
+      await queryInterface.recordOwnership(migrationName, "index", newIndexName);
     }
   },
-async down(queryInterface) {
+  async down(queryInterface) {
     // Find the exact original index name recorded during up().
     const ownershipRows = await queryInterface.sequelize.query(
       `SELECT "objectName"
@@ -201,11 +167,7 @@ async down(queryInterface) {
 
     if (
       compositeIndex &&
-      (await queryInterface.hasOwnership(
-        migrationName,
-        "index",
-        newIndexName,
-      ))
+      (await queryInterface.hasOwnership(migrationName, "index", newIndexName))
     ) {
       await queryInterface.removeIndex("Payments", newIndexName);
     }
@@ -216,61 +178,33 @@ async down(queryInterface) {
     );
 
     if (removedIndexName && !oldIndexExists) {
-      await queryInterface.addIndex(
-        "Payments",
-        ["idempotencyKey"],
-        {
-          name: removedIndexName,
-          unique: true,
-        },
-      );
+      await queryInterface.addIndex("Payments", ["idempotencyKey"], {
+        name: removedIndexName,
+        unique: true,
+      });
     }
 
     const description = await queryInterface.describeTable("Payments");
 
     if (
       description.requestHash &&
-      (await queryInterface.hasOwnership(
-        migrationName,
-        "column",
-        "requestHash",
-      ))
+      (await queryInterface.hasOwnership(migrationName, "column", "requestHash"))
     ) {
       await queryInterface.removeColumn("Payments", "requestHash");
     }
     if (
-        description.stripeIdempotencyKey &&
-        (await queryInterface.hasOwnership(
-            migrationName,
-            "column",
-            "stripeIdempotencyKey",
-        ))
+      description.stripeIdempotencyKey &&
+      (await queryInterface.hasOwnership(migrationName, "column", "stripeIdempotencyKey"))
     ) {
-        await queryInterface.removeColumn("Payments", "stripeIdempotencyKey");
+      await queryInterface.removeColumn("Payments", "stripeIdempotencyKey");
     }
 
-    await queryInterface.clearOwnership(
-      migrationName,
-      "column",
-      "requestHash",
-    );
-    await queryInterface.clearOwnership(
-        migrationName,
-        "column",
-        "stripeIdempotencyKey",
-    );
+    await queryInterface.clearOwnership(migrationName, "column", "requestHash");
+    await queryInterface.clearOwnership(migrationName, "column", "stripeIdempotencyKey");
 
-    await queryInterface.clearOwnership(
-      migrationName,
-      "index",
-      newIndexName,
-    );
+    await queryInterface.clearOwnership(migrationName, "index", newIndexName);
     if (removedIndexName) {
-      await queryInterface.clearOwnership(
-        migrationName,
-        "removed-index",
-        removedIndexName,
-      );
+      await queryInterface.clearOwnership(migrationName, "removed-index", removedIndexName);
     }
   },
 };

@@ -808,14 +808,14 @@ const CoursesPage = () => {
                         : "View enrollment"
                     }
                     onAction={() => {
-                    if (enrolled) {
-                      navigate(`/learning/${course.id}`);
-                    } else {
-                      setPaymentIdempotencyKey(crypto.randomUUID());
-                      setSelectedCourse(course);
-                      setShowEnrollPopup(true);
-                    }
-                  }}
+                      if (enrolled) {
+                        navigate(`/learning/${course.id}`);
+                      } else {
+                        setPaymentIdempotencyKey(crypto.randomUUID());
+                        setSelectedCourse(course);
+                        setShowEnrollPopup(true);
+                      }
+                    }}
                   />
                 );
               })}
