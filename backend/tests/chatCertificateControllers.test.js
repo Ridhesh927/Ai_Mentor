@@ -250,6 +250,7 @@ test("certificate generation validates required course, ownership, name, and com
   assert.equal(outcome.state.statusCode, 403);
 });
 
+
 test("completed course generation returns a downloadable PDF", async () => {
   Course.findByPk = async () => ({ lessonsCount: 2, title: "Node" });
   const { state, res } = response();
@@ -270,6 +271,39 @@ test("completed course generation returns a downloadable PDF", async () => {
   assert.ok(Buffer.isBuffer(state.sent));
   assert.equal(state.sent.subarray(0, 5).toString("ascii"), "%PDF-");
 });
+
+test("certificate generation returns a safe error when course lookup fails", async () => {
+  Course.findByPk = async () => {
+    throw new Error("Database connection details");
+  };
+
+  const { state, res } = response();
+
+  await generateCertificate(
+    {
+      user: {
+        name: "Neeraj Kumar Saini",
+        purchasedCourses: [
+          { courseId: 1, courseTitle: "Node", progress: { completedLessons: [1, 2] } },
+        ],
+      },
+      query: { courseId: "1" },
+    },
+    res,
+  );
+
+  assert.equal(state.statusCode, 500);
+  assert.deepEqual(state.body, {
+    success: false,
+    error: {
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal Server Error",
+      details: [],
+    },
+  });
+  assert.equal(state.sent, undefined);
+});
+
 
 test("invalid AI service route is dropped while visible reply remains", async () => {
   const source = await import("node:fs/promises").then(({ readFile }) =>
