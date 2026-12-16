@@ -11,21 +11,13 @@ process.env.JWT_SECRET = "account-export-test-secret";
 
 const { default: app } = await import("../server.js");
 const { default: User } = await import("../models/User.js");
-const {
-  Preference,
-  CalendarTask,
-  CourseFeedback,
-  FlashcardDeck,
-} = await import("../models/modelAssociations.js");
+const { Preference, CalendarTask, CourseFeedback, FlashcardDeck } =
+  await import("../models/modelAssociations.js");
 const { default: Notification } = await import("../models/Notification.js");
 const { default: CommunityPost } = await import("../models/CommunityPost.js");
 const { default: Payment } = await import("../models/Payment.js");
-const {
-  accountExportManager,
-  createExportManager,
-  serializeUserAccountData,
-  verifyDownloadToken,
-} = await import("../utils/accountDataExport.js");
+const { accountExportManager, createExportManager, serializeUserAccountData, verifyDownloadToken } =
+  await import("../utils/accountDataExport.js");
 
 const USER_A = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -108,8 +100,20 @@ describe("Account data export serialization & isolation", () => {
         focus_area: "ai",
       },
       calendarTasks: [
-        { id: "t1", userId: USER_A.id, date: "2026-03-01", text: "Review lesson", status: "Upcoming" },
-        { id: "t2", userId: USER_B.id, date: "2026-03-01", text: "Bob secret task", status: "Upcoming" },
+        {
+          id: "t1",
+          userId: USER_A.id,
+          date: "2026-03-01",
+          text: "Review lesson",
+          status: "Upcoming",
+        },
+        {
+          id: "t2",
+          userId: USER_B.id,
+          date: "2026-03-01",
+          text: "Bob secret task",
+          status: "Upcoming",
+        },
       ],
       notifications: [
         {
@@ -156,7 +160,13 @@ describe("Account data export serialization & isolation", () => {
       ],
       flashcardDecks: [
         { id: "f1", userId: USER_A.id, courseId: 10, lessonId: 1, cards: [{ q: "Q", a: "A" }] },
-        { id: "f2", userId: USER_B.id, courseId: 99, lessonId: 2, cards: [{ q: "Bob", a: "Secret" }] },
+        {
+          id: "f2",
+          userId: USER_B.id,
+          courseId: 99,
+          lessonId: 2,
+          cards: [{ q: "Bob", a: "Secret" }],
+        },
       ],
       payments: [
         {
@@ -394,7 +404,14 @@ describe("Account data export HTTP endpoints", () => {
     });
     mock.method(Preference, "findOne", async ({ where }) =>
       where?.user_id === USER_A.id
-        ? { user_id: USER_A.id, explanation_type: "concise", learning_style: "visual", teaching_pace: "fast", example_type: "code", focus_area: "backend" }
+        ? {
+            user_id: USER_A.id,
+            explanation_type: "concise",
+            learning_style: "visual",
+            teaching_pace: "fast",
+            example_type: "code",
+            focus_area: "backend",
+          }
         : null,
     );
     mock.method(CalendarTask, "findAll", async () => []);

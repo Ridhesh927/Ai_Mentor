@@ -337,32 +337,35 @@ export default function Settings() {
     }
   }, []);
 
-  const pollExportJob = useCallback((jobId) => {
-    stopExportPolling();
-    const tick = async () => {
-      try {
-        const data = await getAccountDataExportStatus(jobId);
-        const nextJob = data?.job || null;
-        setExportJob(nextJob);
-        if (nextJob?.status === "failed") {
-          setExportError(nextJob.error || "Account data export failed. Please try again.");
-          return;
+  const pollExportJob = useCallback(
+    (jobId) => {
+      stopExportPolling();
+      const tick = async () => {
+        try {
+          const data = await getAccountDataExportStatus(jobId);
+          const nextJob = data?.job || null;
+          setExportJob(nextJob);
+          if (nextJob?.status === "failed") {
+            setExportError(nextJob.error || "Account data export failed. Please try again.");
+            return;
+          }
+          if (nextJob?.status === "expired") {
+            setExportError("This export link has expired. Request a new export to download.");
+            return;
+          }
+          if (nextJob?.status === "pending" || nextJob?.status === "processing") {
+            exportPollTimerRef.current = setTimeout(tick, 800);
+          }
+        } catch (err) {
+          setExportError(
+            getErrorMessage(err, "Unable to check export progress. You can retry checking status."),
+          );
         }
-        if (nextJob?.status === "expired") {
-          setExportError("This export link has expired. Request a new export to download.");
-          return;
-        }
-        if (nextJob?.status === "pending" || nextJob?.status === "processing") {
-          exportPollTimerRef.current = setTimeout(tick, 800);
-        }
-      } catch (err) {
-        setExportError(
-          getErrorMessage(err, "Unable to check export progress. You can retry checking status."),
-        );
-      }
-    };
-    exportPollTimerRef.current = setTimeout(tick, 500);
-  }, [stopExportPolling]);
+      };
+      exportPollTimerRef.current = setTimeout(tick, 500);
+    },
+    [stopExportPolling],
+  );
 
   useEffect(() => {
     const isExportPanelOpen = activeSetting === "data_export" || mobileModalKey === "data_export";
@@ -396,7 +399,10 @@ export default function Settings() {
         toast.success("Your account data export is ready to download.");
       }
     } catch (err) {
-      const message = getErrorMessage(err, "Failed to start account data export. Please try again.");
+      const message = getErrorMessage(
+        err,
+        "Failed to start account data export. Please try again.",
+      );
       setExportError(message);
       toast.error(message);
     } finally {
@@ -1686,8 +1692,7 @@ export default function Settings() {
   );
 
   const DataExportPanel = () => {
-    const isProcessing =
-      exportJob?.status === "pending" || exportJob?.status === "processing";
+    const isProcessing = exportJob?.status === "pending" || exportJob?.status === "processing";
     const isReady = exportJob?.status === "ready" && Boolean(exportJob?.downloadUrl);
     const isExpired = exportJob?.status === "expired";
     const isFailed = exportJob?.status === "failed";

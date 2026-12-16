@@ -64,7 +64,10 @@ export const SENSITIVE_EXPORT_KEYS = new Set([
   "bearer",
 ]);
 
-const normalizeKey = (key) => String(key).replace(/[^a-z0-9]/gi, "").toLowerCase();
+const normalizeKey = (key) =>
+  String(key)
+    .replace(/[^a-z0-9]/gi, "")
+    .toLowerCase();
 
 export const sanitizeExportValue = (value, seen = new WeakSet()) => {
   if (value === null || value === undefined) {
@@ -526,8 +529,7 @@ export const createExportManager = ({
     const nowMs = currentNowMs();
     await cleanupExpiredExports(nowMs);
 
-    const effectiveTtlMs =
-      typeof customTtlMs === "number" && customTtlMs > 0 ? customTtlMs : ttlMs;
+    const effectiveTtlMs = typeof customTtlMs === "number" && customTtlMs > 0 ? customTtlMs : ttlMs;
     const jobId = crypto.randomUUID();
     const job = {
       id: jobId,
