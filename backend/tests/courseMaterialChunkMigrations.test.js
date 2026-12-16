@@ -1,4 +1,3 @@
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -72,9 +71,7 @@ test("CourseMaterials creates required columns and foreign keys", async () => {
   assert.equal(table.columns.extractedText.type, Sequelize.TEXT);
 
   assert.ok(
-    calls.queries.some((sql) =>
-      sql.includes("'pending', 'processing', 'indexed', 'failed'"),
-    ),
+    calls.queries.some((sql) => sql.includes("'pending', 'processing', 'indexed', 'failed'")),
   );
 });
 
@@ -107,11 +104,7 @@ test("CourseChunks creates vector column with 768 dimensions", async () => {
 
   await chunksMigration.up(queryInterface, Sequelize);
 
-  assert.ok(
-    calls.queries.some((sql) =>
-      sql.includes('ADD COLUMN "embedding" vector(768)'),
-    ),
-  );
+  assert.ok(calls.queries.some((sql) => sql.includes('ADD COLUMN "embedding" vector(768)')));
 });
 
 test("CourseChunks enforces source type and unique source constraint", async () => {
@@ -122,9 +115,7 @@ test("CourseChunks enforces source type and unique source constraint", async () 
   const sql = calls.queries.join("\n");
 
   assert.ok(sql.includes("'lesson_content', 'material'"));
-  assert.ok(
-    sql.includes('UNIQUE ("sourceType", "sourceKey", "chunkIndex")'),
-  );
+  assert.ok(sql.includes('UNIQUE ("sourceType", "sourceKey", "chunkIndex")'));
 });
 
 test("CourseChunks creates all three B-tree indexes", async () => {
@@ -134,11 +125,7 @@ test("CourseChunks creates all three B-tree indexes", async () => {
 
   assert.deepEqual(
     calls.indexes.map((index) => index.options.name),
-    [
-      "course_chunks_course_id_idx",
-      "course_chunks_lesson_id_idx",
-      "course_chunks_material_id_idx",
-    ],
+    ["course_chunks_course_id_idx", "course_chunks_lesson_id_idx", "course_chunks_material_id_idx"],
   );
 });
 
@@ -148,11 +135,7 @@ test("CourseChunks creates HNSW cosine index", async () => {
   await chunksMigration.up(queryInterface, Sequelize);
 
   assert.ok(
-    calls.queries.some(
-      (sql) =>
-        sql.includes("USING hnsw") &&
-        sql.includes("vector_cosine_ops"),
-    ),
+    calls.queries.some((sql) => sql.includes("USING hnsw") && sql.includes("vector_cosine_ops")),
   );
 });
 

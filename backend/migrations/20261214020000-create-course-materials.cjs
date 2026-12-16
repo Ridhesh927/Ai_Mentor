@@ -1,8 +1,6 @@
-
 const TABLE_NAME = "CourseMaterials";
 
-const STATUS_CHECK =
-  "course_materials_status_check";
+const STATUS_CHECK = "course_materials_status_check";
 
 module.exports = {
   async up(queryInterface, Sequelize) {
@@ -106,14 +104,14 @@ module.exports = {
             defaultValue: Sequelize.NOW,
           },
         },
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.sequelize.query(
         `ALTER TABLE "${TABLE_NAME}"
          ADD CONSTRAINT "${STATUS_CHECK}"
          CHECK ("status" IN ('pending', 'processing', 'indexed', 'failed'))`,
-        { transaction }
+        { transaction },
       );
     });
   },

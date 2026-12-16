@@ -1,4 +1,3 @@
-
 const TABLE_NAME = "CourseChunks";
 // Must match RAG_EMBEDDING_DIMENSIONS default in
 // ai_service/backend/config.py. pgvector vector dimensions
@@ -101,7 +100,7 @@ module.exports = {
             defaultValue: Sequelize.NOW,
           },
         },
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.sequelize.query(
@@ -111,7 +110,7 @@ module.exports = {
            CHECK ("sourceType" IN ('lesson_content', 'material')),
          ADD CONSTRAINT "course_chunks_unique_source"
            UNIQUE ("sourceType", "sourceKey", "chunkIndex")`,
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.addIndex(TABLE_NAME, ["courseId"], {
@@ -133,7 +132,7 @@ module.exports = {
         `CREATE INDEX "course_chunks_embedding_hnsw_idx"
          ON "${TABLE_NAME}"
          USING hnsw ("embedding" vector_cosine_ops)`,
-        { transaction }
+        { transaction },
       );
     });
   },
