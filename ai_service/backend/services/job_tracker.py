@@ -90,7 +90,6 @@ def compute_base_filename(topic: str, force: bool = False) -> str:
     """Generate a clean, timestamped base filename for artifacts."""
     normalized_whitespace = re.sub(r"\s+", "_", (topic or "").strip())
     topic_clean = re.sub(r"[^\w-]", "", normalized_whitespace)
-    topic_clean = re.sub(r"_+", "_", topic_clean).strip("_-")
     topic_clean = topic_clean[:81].strip("_-")
     if not topic_clean:
         topic_clean = "topic"
