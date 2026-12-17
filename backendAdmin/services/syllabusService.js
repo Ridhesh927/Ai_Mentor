@@ -1,6 +1,6 @@
 import { Module, Lesson } from "../models/index.js";
 import { sequelize } from "../config/db.js";
-import { getAIServiceHeaders } from "../utils/aiService.js";
+import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_MODULES = 12;
@@ -99,7 +99,7 @@ export const requestSyllabus = async (
 
   let headers;
   try {
-    headers = getAIServiceHeaders(serviceKey);
+    headers = await getAIServiceHeaders(serviceKey);
   } catch {
     throw new SyllabusServiceError("SERVICE_CONFIGURATION", 500);
   }

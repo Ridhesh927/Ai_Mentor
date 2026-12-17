@@ -130,7 +130,18 @@ export function validateEnv() {
   const missing = [];
   const placeholders = [];
 
+  if (!process.env.AI_SERVICE_KEY?.trim()) {
+    console.warn("⚠ AI_SERVICE_KEY is not configured. AI service requests may fail.");
+  }
+
   for (const { key, hint, group, disableFlag } of REQUIRED_ENV_VARS) {
+    if (
+      key === "NEON_DATABASE_URL" &&
+      process.env.NODE_ENV !== "production" &&
+      process.env.DB_USER &&
+      process.env.DB_NAME
+    )
+      continue;
     // Skip optional integrations that have been explicitly disabled
     if (disableFlag && process.env[disableFlag] === "true") continue;
     const value = process.env[key];
