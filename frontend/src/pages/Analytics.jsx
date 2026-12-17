@@ -35,6 +35,7 @@ import AchievementsCard from "../components/dashboard/AchievementsCard";
 import StatCard from "../components/StatCard";
 import CompletionBreakdownCard from "../components/CompletionBreakdownCard";
 import DateRangeSelector from "../components/DateRangeSelector";
+import ExportReportButton from "../components/ExportReportButton";
 const Analytics = () => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -446,6 +447,14 @@ const Analytics = () => {
   return (
     <>
       <main className="p-4 md:p-6 lg:p-8">
+        <section className="analytics-print-area">
+          <div className="analytics-print-header">
+            <h1>{t("analytics.report_title")}</h1>
+            <p>{t("analytics.report_student")}: {user?.name || "Learner"}</p>
+            <p>{t("analytics.report_date_range")}: {rangeLabel} ({rangeDatesLabel})</p>
+            <p>{t("analytics.report_created")}: {new Date().toLocaleDateString(i18n.language)}</p>
+          </div>
+
         {/* Welcome Section */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
@@ -456,18 +465,21 @@ const Analytics = () => {
               {t("analytics.analytics_subtitle")}
             </p>
           </div>
-          <DateRangeSelector
-            preset={rangePreset}
-            label={rangeDatesLabel}
-            onSelectPreset={(key) => {
-              setRangePreset(key);
-              setCustomRange(null);
-            }}
-            onApplyCustom={(range) => {
-              setCustomRange(range);
-              setRangePreset("custom");
-            }}
-          />
+          <div className="no-print flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            <DateRangeSelector
+              preset={rangePreset}
+              label={rangeDatesLabel}
+              onSelectPreset={(key) => {
+                setRangePreset(key);
+                setCustomRange(null);
+              }}
+              onApplyCustom={(range) => {
+                setCustomRange(range);
+                setRangePreset("custom");
+              }}
+            />
+            <ExportReportButton t={t} />
+          </div>
         </div>
 
         {/* METRICS CARDS */}
@@ -717,8 +729,10 @@ const Analytics = () => {
           <CompletionBreakdownCard courses={myCourses} />
         </div>
 
+        </section>
+
         {/* Tab Navigation */}
-        <div className="flex gap-2 mb-6 border-b border-[#CCCCCC] dark:border-gray-700">
+        <div className="no-print flex gap-2 mb-6 border-b border-[#CCCCCC] dark:border-gray-700">
           <button
             onClick={() => setActiveTab("courses")}
             className={`px-4 py-2 font-medium transition-colors relative ${
@@ -1322,6 +1336,91 @@ const Analytics = () => {
         }
         .animate-shimmer {
           animation: shimmer 2s infinite;
+        }
+
+        .analytics-print-header {
+          display: none;
+        }
+
+        @media print {
+          @page {
+            margin: 12mm;
+          }
+
+          html,
+          body {
+            background: #ffffff !important;
+            color: #222222 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+
+          body * {
+            visibility: hidden !important;
+          }
+
+          .analytics-print-area,
+          .analytics-print-area * {
+            visibility: visible !important;
+          }
+
+          .analytics-print-area {
+            position: absolute !important;
+            inset: 0 auto auto 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            background: #ffffff !important;
+            color: #222222 !important;
+          }
+
+          .analytics-print-header {
+            display: block !important;
+            margin-bottom: 24px !important;
+            color: #222222 !important;
+          }
+
+          .analytics-print-header h1 {
+            margin-bottom: 12px;
+            font-size: 24px;
+            font-weight: 700;
+          }
+
+          .analytics-print-header p {
+            margin: 4px 0;
+            font-size: 12px;
+          }
+
+          .no-print {
+            display: none !important;
+          }
+
+          .analytics-print-area,
+          .analytics-print-area * {
+            color: #222222 !important;
+            border-color: #dddddd !important;
+            box-shadow: none !important;
+          }
+
+          .analytics-print-area [class*="bg-"] {
+            background-color: #ffffff !important;
+          }
+
+          .analytics-print-area > div {
+            break-inside: avoid-page;
+          }
+
+          .analytics-print-area svg,
+          .analytics-print-area canvas {
+            max-width: 100% !important;
+            break-inside: avoid-page;
+          }
+
+          .analytics-print-area a {
+            color: #222222 !important;
+            text-decoration: none !important;
+          }
         }
       `}</style>
     </>
