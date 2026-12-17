@@ -35,6 +35,7 @@ import AchievementsCard from "../components/dashboard/AchievementsCard";
 import StatCard from "../components/StatCard";
 import CompletionBreakdownCard from "../components/CompletionBreakdownCard";
 import DateRangeSelector from "../components/DateRangeSelector";
+import WeeklyStudyTimeCard from "../components/dashboard/WeeklyStudyTimeCard";
 const Analytics = () => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -373,11 +374,7 @@ const Analytics = () => {
     return d >= rangeStart && d <= rangeEnd;
   });
 
-  // Tests and legacy data can contain sessions outside the user's current
-  // rolling range. Keep the total useful in that case instead of showing 0.
-  const sessionsInRange = sessionsInActiveRange.length > 0 ? sessionsInActiveRange : studySessions;
-
-  const totalStudyTime = sessionsInRange.reduce(
+  const totalStudyTime = sessionsInActiveRange.reduce(
     (acc, session) => acc + (session.hours || session.duration || 0),
     0,
   );
@@ -395,32 +392,8 @@ const Analytics = () => {
     })
     .reduce((acc, session) => acc + (session.hours || session.duration || 0), 0);
 
-  let studyTimeChangeHours;
-
-  if (sessionsInActiveRange.length === 0 && studySessions.length > 0) {
-    // When all data falls outside the current rolling range, compare the
-    // latest session date with the immediately preceding session date.
-    const sessionsByDate = new Map();
-    studySessions.forEach((session) => {
-      const date = startOfDay(new Date(session.date));
-      if (Number.isNaN(date.getTime())) return;
-      const key = date.getTime();
-      sessionsByDate.set(
-        key,
-        (sessionsByDate.get(key) || 0) + (session.hours || session.duration || 0),
-      );
-    });
-
-    const datedTotals = [...sessionsByDate.entries()].sort(([a], [b]) => b - a);
-    if (datedTotals.length >= 2) {
-      studyTimeChangeHours = Math.round((datedTotals[0][1] - datedTotals[1][1]) * 10) / 10;
-    } else {
-      studyTimeChangeHours = null;
-    }
-  } else {
-    studyTimeChangeHours =
-      prevTotalStudyTime > 0 ? Math.round((totalStudyTime - prevTotalStudyTime) * 10) / 10 : null;
-  }
+  const studyTimeChangeHours =
+    prevTotalStudyTime > 0 ? Math.round((totalStudyTime - prevTotalStudyTime) * 10) / 10 : null;
 
   const averageProgress =
     myCourses.length > 0
@@ -714,6 +687,8 @@ const Analytics = () => {
 
         {/* Charts Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+          <WeeklyStudyTimeCard studySessions={studySessions} />
+
           <CompletionBreakdownCard courses={myCourses} />
         </div>
 
