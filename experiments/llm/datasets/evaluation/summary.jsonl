@@ -1,0 +1,1 @@
+{"id":"summary-001","workflow":"summary","input":{"topic":"Database Indexing"},"checks":{"valid_json":true,"required_fields":["introduction","key_concepts"],"minimum_concepts":5,"maximum_concepts":8},"review_status":"pending"}

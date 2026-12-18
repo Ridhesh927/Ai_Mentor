@@ -1,0 +1,1 @@
+{"id":"lesson-001","workflow":"lesson_script","input":{"topic":"Binary Search","language":"en"},"checks":{"min_words":45,"max_words":60,"required_fields":["script"]},"review_status":"pending"}
