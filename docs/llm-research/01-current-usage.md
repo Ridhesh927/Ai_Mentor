@@ -23,3 +23,12 @@
 ## 3. Candidate Ranking & Acceptance Thresholds
 - Primary candidates for Phase 4-8 prototype: lesson_script, summary
 - Schema / latency / error-rate thresholds: verify from ai_service/backend/schemas/lessons.py, schemas/summary.py, and api/v1/endpoints/ before Phase 4 benchmarking.
+
+## 4. Verified Config Defaults (Commit 1d1675fc3546fcab6f7bbcf1eacd75ecbdaaa862)
+- GEMINI_MODEL: gemini-2.5-flash
+- GEMINI_EXPLAIN_MODEL: gemini-3.8-flash
+- GROQ_MODEL: llama-3.3-70b-versatile
+- GROQ_EXPLAIN_MODEL: openai/gpt-oss-120b
+- RAG_EMBEDDING_MODEL: text-embedding-004
+- LLM_TIMEOUT_SECONDS: 60
+- PDF_TIMEOUT_SECONDS: 10
