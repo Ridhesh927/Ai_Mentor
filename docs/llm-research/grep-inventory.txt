@@ -1,0 +1,288 @@
+# Phase 1.1 — LLM Integration Scan
+- Commit SHA: 6444f1d9fa2a1c89414387cb4f78432219a0a1b6
+
+## Provider References
+ai_service/backend/api/__init__.py:55:from backend.services.providers.gemini_provider import gemini_client
+ai_service/backend/api/__init__.py:56:from backend.services.providers.groq_provider import groq_client
+ai_service/backend/services/assistant_service.py:5:from backend.services.providers.gemini_provider import (
+ai_service/backend/services/assistant_service.py:6:    generate_gemini_chat_content,
+ai_service/backend/services/assistant_service.py:100:        response = generate_gemini_chat_content(
+ai_service/backend/services/providers/__init__.py:6:from backend.services.providers.gemini_provider import (
+ai_service/backend/services/providers/__init__.py:9:    generate_gemini_content,
+ai_service/backend/services/providers/__init__.py:11:from backend.services.providers.groq_provider import (
+ai_service/backend/services/providers/__init__.py:14:    generate_groq_content,
+ai_service/backend/services/providers/__init__.py:22:    gemini_provider,
+ai_service/backend/services/providers/__init__.py:23:    groq_provider,
+ai_service/backend/services/providers/__init__.py:32:    "generate_gemini_content",
+ai_service/backend/services/providers/__init__.py:35:    "generate_groq_content",
+ai_service/backend/services/providers/__init__.py:36:    "gemini_provider",
+ai_service/backend/services/providers/__init__.py:37:    "groq_provider",
+ai_service/backend/services/providers/embedding_provider.py:36:from backend.services.providers.gemini_provider import get_gemini_client
+ai_service/backend/services/providers/gemini_provider.py:35:def generate_gemini_content(
+ai_service/backend/services/providers/gemini_provider.py:62:def generate_gemini_chat_content(
+ai_service/backend/services/providers/gemini_provider.py:107:        response = generate_gemini_content(
+ai_service/backend/services/providers/groq_provider.py:38:def generate_groq_content(
+ai_service/backend/services/providers/groq_provider.py:85:        response = generate_groq_content(
+ai_service/backend/services/providers/manager.py:23:from backend.services.providers.gemini_provider import (
+ai_service/backend/services/providers/manager.py:26:    generate_gemini_content,
+ai_service/backend/services/providers/manager.py:29:from backend.services.providers.groq_provider import (
+ai_service/backend/services/providers/manager.py:32:    generate_groq_content,
+ai_service/backend/services/providers/manager.py:43:gemini_provider = GeminiProvider()
+ai_service/backend/services/providers/manager.py:44:groq_provider = GroqProvider()
+ai_service/backend/services/providers/manager.py:51:        script, provider, model = gemini_provider.generate_lesson_script(data)
+ai_service/backend/services/providers/manager.py:63:        script, provider, model = groq_provider.generate_lesson_script(data)
+ai_service/backend/services/providers/manager.py:76:        return gemini_provider.generate_syllabus(data)
+ai_service/backend/services/providers/manager.py:85:            return groq_provider.generate_syllabus(data)
+ai_service/backend/services/providers/manager.py:133:                response = generate_gemini_content(
+ai_service/backend/services/providers/manager.py:143:                    groq_response = generate_groq_content(
+ai_service/backend/services/providers/manager.py:211:                response = generate_gemini_content(
+ai_service/backend/services/providers/manager.py:220:                groq_response = generate_groq_content(
+ai_service/backend/services/providers/manager.py:274:                response = generate_gemini_content(system_instruction, user_data)
+ai_service/backend/services/providers/manager.py:284:                groq_response = generate_groq_content(
+ai_service/backend/services/providers/manager.py:314:        return gemini_provider.explain_code(data)
+ai_service/backend/services/providers/manager.py:318:            return groq_provider.explain_code(data)
+ai_service/tests/test_api_contract.py:20:GEMINI_PATH = BACKEND_PATH / "services" / "providers" / "gemini_provider.py"
+ai_service/tests/test_api_contract.py:173:    monkeypatch.setattr(provider_manager.gemini_provider, "explain_code", fail)
+ai_service/tests/test_api_contract.py:174:    monkeypatch.setattr(provider_manager.groq_provider, "explain_code", fail)
+ai_service/tests/test_assistant_service.py:31:        "generate_gemini_chat_content",
+ai_service/tests/test_assistant_service.py:64:        "generate_gemini_chat_content",
+ai_service/tests/test_assistant_service.py:85:        "generate_gemini_chat_content",
+ai_service/tests/test_assistant_service.py:104:        "generate_gemini_chat_content",
+ai_service/tests/test_assistant_service.py:129:        "generate_gemini_chat_content",
+ai_service/tests/test_lesson_output_validation.py:67:        provider_manager.gemini_provider,
+ai_service/tests/test_lesson_output_validation.py:71:        provider_manager.groq_provider, "generate_lesson_script"
+ai_service/tests/test_lesson_output_validation.py:83:        provider_manager.gemini_provider,
+ai_service/tests/test_lesson_output_validation.py:87:        provider_manager.groq_provider,
+ai_service/tests/test_lesson_output_validation.py:109:        provider_manager.gemini_provider,
+ai_service/tests/test_lesson_output_validation.py:113:        provider_manager.groq_provider,
+ai_service/tests/test_lesson_output_validation.py:125:        provider_manager.gemini_provider,
+ai_service/tests/test_lesson_output_validation.py:129:        provider_manager.groq_provider,
+ai_service/tests/test_lesson_output_validation.py:148:        provider_manager.gemini_provider,
+ai_service/tests/test_lesson_output_validation.py:152:        provider_manager.groq_provider,
+ai_service/tests/test_llm_timeout.py:338:def test_slow_gemini_provider_aborts_with_timeout(slow_upstream_server):
+ai_service/tests/test_llm_timeout.py:372:def test_slow_groq_provider_aborts_with_timeout(slow_upstream_server):
+ai_service/tests/test_modular_architecture.py:67:from backend.services.providers.gemini_provider import GeminiProvider
+ai_service/tests/test_modular_architecture.py:68:from backend.services.providers.groq_provider import GroqProvider
+ai_service/tests/test_modular_architecture.py:220:def test_gemini_provider_instance():
+ai_service/tests/test_modular_architecture.py:225:def test_groq_provider_instance():
+ai_service/tests/test_modular_architecture.py:234:        "backend.services.providers.manager.gemini_provider.generate_lesson_script",
+ai_service/tests/test_modular_architecture.py:237:        "backend.services.providers.manager.groq_provider.generate_lesson_script",
+ai_service/tests/test_provider_model_config.py:8:gemini_provider = importlib.import_module(
+ai_service/tests/test_provider_model_config.py:9:    "backend.services.providers.gemini_provider"
+ai_service/tests/test_provider_model_config.py:11:groq_provider = importlib.import_module(
+ai_service/tests/test_provider_model_config.py:12:    "backend.services.providers.groq_provider"
+ai_service/tests/test_provider_model_config.py:38:        gemini_provider,
+ai_service/tests/test_provider_model_config.py:43:        gemini_provider,
+ai_service/tests/test_provider_model_config.py:48:    provider = gemini_provider.GeminiProvider()
+ai_service/tests/test_provider_model_config.py:82:        groq_provider,
+ai_service/tests/test_provider_model_config.py:87:        groq_provider,
+ai_service/tests/test_provider_model_config.py:92:    provider = groq_provider.GroqProvider()
+
+## Model & Key Config References
+.github/workflows/ci.yml:306:          GEMINI_API_KEY: ci-dummy-key
+.github/workflows/ci.yml:307:          GROQ_API_KEY: ci-dummy-key
+README.md:287:Required AI configuration is `ai_service/backend/.env` with a real `GEMINI_API_KEY`. Groq, Cloudinary, and D-ID are optional. Missing required configuration stops setup with a clear error; missing optional configuration disables that provider or uses the supported fallback. Redis/Memurai is required for queued video generation, and FFmpeg is required for local video rendering.
+RUNTIME_DEPENDENCIES.md:98:- Set `GEMINI_API_KEY` for Gemini-powered generation.
+ai_service/README.md:51:- `ai_service/backend/.env` with a real `GEMINI_API_KEY`
+ai_service/README.md:102:| `GEMINI_API_KEY`        | Required                                        | Setup and AI startup fail with a clear error                                         |     |
+ai_service/README.md:103:| `GROQ_API_KEY`          | Optional                                        | Groq fallback is disabled                                                            |
+ai_service/README.md:112:| `GEMINI_MODEL`          | Optional                                        | Uses `gemini-2.5-flash` by default for general Gemini generation                     |
+ai_service/README.md:114:| `GROQ_MODEL`            | Optional                                        | Uses `llama-3.3-70b-versatile` by default for general Groq generation                |
+ai_service/README.md:239:| AI environment file is missing         | Copy `ai_service/backend/.env.example` to `ai_service/backend/.env`, add `GEMINI_API_KEY`, then run `npm run setup:ai` |
+ai_service/README.md:240:| `GEMINI_API_KEY` is not configured     | Add a real Gemini key without sharing it, then rerun setup                                                             |
+ai_service/backend/.env.example:2:GEMINI_API_KEY=your_gemini_api_key
+ai_service/backend/.env.example:3:GEMINI_MODEL=gemini-2.5-flash
+ai_service/backend/.env.example:13:GROQ_API_KEY=your_groq_api_key
+ai_service/backend/.env.example:14:GROQ_MODEL=llama-3.3-70b-versatile
+ai_service/backend/config.py:16:GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+ai_service/backend/config.py:17:GEMINI_MODEL = get_model_config("GEMINI_MODEL", "gemini-2.5-flash")
+ai_service/backend/config.py:32:GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+ai_service/backend/config.py:33:GROQ_MODEL = get_model_config("GROQ_MODEL", "llama-3.3-70b-versatile")
+ai_service/backend/config.py:48:GROQ_ENABLED = bool(GROQ_API_KEY)
+ai_service/backend/config.py:94:    if not GEMINI_API_KEY:
+ai_service/backend/config.py:95:        raise ValueError("GEMINI_API_KEY is required for the AI service.")
+ai_service/backend/services/assistant_service.py:4:from backend.config import GEMINI_API_KEY
+ai_service/backend/services/assistant_service.py:65:    if not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key":
+ai_service/backend/services/providers/gemini_provider.py:10:    GEMINI_API_KEY,
+ai_service/backend/services/providers/gemini_provider.py:12:    GEMINI_MODEL,
+ai_service/backend/services/providers/gemini_provider.py:19:        api_key=GEMINI_API_KEY,
+ai_service/backend/services/providers/gemini_provider.py:22:    if GEMINI_API_KEY
+ai_service/backend/services/providers/gemini_provider.py:38:    model: str = GEMINI_MODEL,
+ai_service/backend/services/providers/gemini_provider.py:65:    model: str = GEMINI_MODEL,
+ai_service/backend/services/providers/gemini_provider.py:90:        return GEMINI_MODEL
+ai_service/backend/services/providers/groq_provider.py:9:    GROQ_API_KEY,
+ai_service/backend/services/providers/groq_provider.py:12:    GROQ_MODEL,
+ai_service/backend/services/providers/groq_provider.py:22:        api_key=GROQ_API_KEY,
+ai_service/backend/services/providers/groq_provider.py:50:        model=kwargs.get("model") or GROQ_MODEL,
+ai_service/backend/services/providers/groq_provider.py:72:        return GROQ_MODEL
+ai_service/backend/services/providers/manager.py:8:from backend.config import GEMINI_MODEL, LLM_TIMEOUT_SECONDS
+ai_service/backend/tests/test_optional_config.py:11:        "GEMINI_API_KEY",
+ai_service/backend/tests/test_optional_config.py:12:        "GROQ_API_KEY",
+ai_service/backend/tests/test_optional_config.py:37:    config = load_config(monkeypatch, GEMINI_API_KEY="test-gemini")
+ai_service/backend/tests/test_optional_config.py:45:        GEMINI_API_KEY="test-gemini",
+ai_service/backend/tests/test_optional_config.py:46:        GROQ_API_KEY="test-groq",
+ai_service/backend/utils/logging_utils.py:8:    GEMINI_MODEL,
+ai_service/backend/utils/logging_utils.py:10:    GROQ_MODEL,
+ai_service/backend/utils/logging_utils.py:129:                GEMINI_MODEL,
+ai_service/backend/utils/logging_utils.py:131:                GROQ_MODEL,
+ai_service/conftest.py:5:os.environ.setdefault("GEMINI_API_KEY", "test-key")
+ai_service/conftest.py:6:os.environ.setdefault("GROQ_API_KEY", "test-key")
+ai_service/tests/test_api_contract.py:118:    assert "model: str = GEMINI_MODEL" in GEMINI_SOURCE
+ai_service/tests/test_assistant_service.py:27:        "GEMINI_API_KEY",
+ai_service/tests/test_assistant_service.py:60:        "GEMINI_API_KEY",
+ai_service/tests/test_assistant_service.py:81:        "GEMINI_API_KEY",
+ai_service/tests/test_assistant_service.py:100:        "GEMINI_API_KEY",
+ai_service/tests/test_assistant_service.py:125:        "GEMINI_API_KEY",
+ai_service/tests/test_async_processing.py:12:    "GEMINI_API_KEY": "dummy_gemini_key",
+ai_service/tests/test_async_processing.py:13:    "GROQ_API_KEY": "dummy_groq_key",
+ai_service/tests/test_config.py:14:        "GEMINI_API_KEY",
+ai_service/tests/test_config.py:16:        "GEMINI_MODEL",
+ai_service/tests/test_config.py:18:        "GROQ_API_KEY",
+ai_service/tests/test_config.py:19:        "GROQ_MODEL",
+ai_service/tests/test_config.py:34:    assert not config.GEMINI_API_KEY
+ai_service/tests/test_config.py:35:    assert not config.GROQ_API_KEY
+ai_service/tests/test_config.py:70:    assert config.GEMINI_MODEL == "gemini-2.5-flash"
+ai_service/tests/test_config.py:72:    assert config.GROQ_MODEL == "llama-3.3-70b-versatile"
+ai_service/tests/test_config.py:78:    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+ai_service/tests/test_config.py:84:    config.GEMINI_API_KEY = "gemini-test"
+ai_service/tests/test_config.py:90:    config.GEMINI_API_KEY = "gemini-test"
+ai_service/tests/test_config.py:96:    config.GEMINI_API_KEY = "gemini-test"
+ai_service/tests/test_config.py:97:    config.GROQ_API_KEY = "groq-test"
+ai_service/tests/test_config.py:125:    config.GEMINI_API_KEY = "test"
+ai_service/tests/test_config.py:134:    config.GEMINI_API_KEY = "test"
+ai_service/tests/test_config.py:165:    config.GEMINI_API_KEY = "test"
+ai_service/tests/test_config.py:185:    config.GEMINI_API_KEY = "test"
+ai_service/tests/test_config.py:196:    config.GEMINI_API_KEY = "test"
+ai_service/tests/test_failure_status.py:13:os.environ.setdefault("GEMINI_API_KEY", "dummy_gemini_key")
+ai_service/tests/test_failure_status.py:14:os.environ.setdefault("GROQ_API_KEY", "dummy_groq_key")
+ai_service/tests/test_generation_cache.py:12:    "GEMINI_API_KEY": "dummy_gemini_key",
+ai_service/tests/test_generation_cache.py:13:    "GROQ_API_KEY": "dummy_groq_key",
+ai_service/tests/test_graceful_shutdown.py:17:os.environ.setdefault("GEMINI_API_KEY", "dummy_gemini_key")
+ai_service/tests/test_graceful_shutdown.py:18:os.environ.setdefault("GROQ_API_KEY", "dummy_groq_key")
+ai_service/tests/test_inference_timeouts.py:12:os.environ.setdefault("GEMINI_API_KEY", "dummy_gemini_key")
+ai_service/tests/test_inference_timeouts.py:13:os.environ.setdefault("GROQ_API_KEY", "dummy_groq_key")
+ai_service/tests/test_lesson_output_validation.py:7:from backend.config import GEMINI_MODEL
+ai_service/tests/test_lesson_output_validation.py:15:os.environ.setdefault("GEMINI_API_KEY", "dummy_gemini_key")
+ai_service/tests/test_lesson_output_validation.py:16:os.environ.setdefault("GROQ_API_KEY", "dummy_groq_key")
+ai_service/tests/test_lesson_output_validation.py:69:        return_value=("  Gemini" + "\n" + " lesson  ", "gemini", GEMINI_MODEL),
+ai_service/tests/test_lesson_output_validation.py:75:    assert result == ("Gemini lesson", "gemini", GEMINI_MODEL)
+ai_service/tests/test_lesson_output_validation.py:85:        return_value=("   ", "gemini", GEMINI_MODEL),
+ai_service/tests/test_lesson_output_validation.py:111:        return_value=("", "gemini", GEMINI_MODEL),
+ai_service/tests/test_lesson_output_validation.py:127:        return_value=("", "gemini", GEMINI_MODEL),
+ai_service/tests/test_lesson_output_validation.py:150:        return_value=(private_text, "gemini", GEMINI_MODEL),
+backend/data/docData.js:122:            text: "# backend/.env\nPORT=5000\nNODE_ENV=development\nDATABASE_URL=postgresql://user:password@localhost:5432/aimentor\nJWT_SECRET=super_secret_jwt_key_here\nGEMINI_API_KEY=AIzaSy_your_gemini_key\nRAZORPAY_KEY_ID=rzp_test_xxxxxx\nRAZORPAY_KEY_SECRET=yyyyyy\nSTRIPE_SECRET_KEY=sk_test_xxxxxx\n\n# frontend/.env\nVITE_API_URL=http://localhost:5000\nVITE_RAZORPAY_KEY_ID=rzp_test_xxxxxx\nVITE_STRIPE_PUBLIC_KEY=pk_test_xxxxxx",
+backend/tests/chatValidation.test.js:9:process.env.GEMINI_API_KEY = "test-gemini-key";
+docs/AI_LESSON_GENERATION_FLOW.md:514:| AI service | `GEMINI_API_KEY` (required), `GEMINI_MODEL`, `LLM_TIMEOUT_SECONDS` | Primary script provider.                                                                         |
+docs/AI_LESSON_GENERATION_FLOW.md:515:| AI service | `GROQ_API_KEY` (optional)                                          | Fallback script provider.                                                                        |
+docs/ENVIRONMENT.md:186:| `GEMINI_API_KEY`        | Google Gemini API key      | Required                                 |
+docs/ENVIRONMENT.md:187:| `GEMINI_MODEL`          | Gemini model name          | Optional; defaults to `gemini-2.5-flash` |
+docs/ENVIRONMENT.md:189:| `GROQ_API_KEY`          | Groq fallback provider key | Optional                                 |
+docs/ENVIRONMENT.md:197:The AI service requires `GEMINI_API_KEY` during configuration validation.
+docs/ENVIRONMENT.md:270:and requires a valid `GEMINI_API_KEY`.
+docs/EXTERNAL_DEPENDENCY_MODEL.md:106:| **4. AI lessons**     | Generate a narrated lesson video    | AI service running, `GEMINI_API_KEY`, FFmpeg, Redis on port 6379, `input/modi.mp4` (and the other stock videos for those voices). [doc, code]              |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:122:| **Gemini** (`GEMINI_API_KEY`)                             | `ai_service`                   | **Required** for AI features                             | Setup stops with an explicit error; service cannot generate scripts or syllabi                                                              | [doc]               |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:178:| `GEMINI_API_KEY`                                   | **Required**          | Setup stops; placeholder values are rejected                      |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:179:| `GEMINI_MODEL`, `LLM_TIMEOUT_SECONDS`              | Defaulted             | n/a [code]                                                        |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:180:| `GROQ_API_KEY`                                     | Optional              | Fallback provider disabled                                        |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:201:| `ai_service/backend/.env` or `GEMINI_API_KEY`                    | Setup-time stop                           | AI service                                               | Names the file or variable; values never printed [doc]                                                   |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:247:| Placeholder (`your_...`) values                                | Rejected for mandatory `VITE_` values and for `GEMINI_API_KEY`; other variables not documented as checked                                                 |
+docs/EXTERNAL_DEPENDENCY_MODEL.md:269:   is to set all three. Likewise `GROQ_API_KEY not found` is listed as an error although Groq is
+docs/ai-service/AI_LESSON_GENERATION_FLOW.md:514:| AI service | `GEMINI_API_KEY` (required), `GEMINI_MODEL`, `LLM_TIMEOUT_SECONDS` | Primary script provider.                                                                         |
+docs/ai-service/AI_LESSON_GENERATION_FLOW.md:515:| AI service | `GROQ_API_KEY` (optional)                                          | Fallback script provider.                                                                        |
+initalSetup.md:277:| `GEMINI_API_KEY`                                                       | Required                   | `npm run setup` and `npm run setup:ai` stop with a clear error      |
+initalSetup.md:278:| `GROQ_API_KEY`                                                         | Optional                   | Groq fallback is disabled; Gemini remains available                 |
+initalSetup.md:300:Both commands verify Python, FFmpeg, AI configuration, imports, and Redis/Memurai availability. They do not create credentials. A missing AI `.env` file or missing `GEMINI_API_KEY` stops setup with the exact remediation. Missing Redis/Memurai produces a warning because queued video generation cannot work without port `6379`.
+initalSetup.md:387:| `Γ¥î GEMINI_API_KEY not found in .env`                                          | Wrong `.env` location or empty value                                | The file must be `ai_service/backend/.env`                                        |
+initalSetup.md:388:| `Γ¥î GROQ_API_KEY not found in .env`                                            | Groq key missing                                                    | Get a free key at https://console.groq.com/keys                                   |
+initalSetup.md:393:| `GEMINI_API_KEY is not configured`                                             | Required Gemini key is empty or still a placeholder                 | Add a real key without sharing it, then rerun setup                               |
+scripts/install-dependencies.cjs:54:      "[NEXT] Copy ai_service/backend/.env.example to ai_service/backend/.env and add GEMINI_API_KEY.",
+scripts/install-dependencies.cjs:63:  if (!configured.has("GEMINI_API_KEY")) {
+scripts/install-dependencies.cjs:64:    console.error("[FAILED] GEMINI_API_KEY is not configured in ai_service/backend/.env");
+scripts/install-dependencies.cjs:67:  console.log("[OK] AI environment configured | GEMINI_API_KEY=<configured>");
+scripts/install-dependencies.cjs:69:    "GROQ_API_KEY",
+
+## SDK Call Sites
+ai_service/backend/services/providers/embedding_provider.py:233:                response = client.models.embed_content(
+ai_service/backend/services/providers/gemini_provider.py:55:    return client.models.generate_content(
+ai_service/backend/services/providers/gemini_provider.py:69:    return client.models.generate_content(
+ai_service/backend/services/providers/groq_provider.py:49:    return client.chat.completions.create(
+ai_service/backend/tests/test_embedding_provider.py:44:    def embed_content(self, *, model, contents, config):
+ai_service/backend/tests/test_syllabus_generation.py:83:        mock_gemini.models.generate_content.return_value.text = (
+ai_service/backend/tests/test_syllabus_generation.py:90:        mock_gemini.models.generate_content.assert_called_once()
+ai_service/backend/tests/test_syllabus_generation.py:91:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/backend/tests/test_syllabus_generation.py:96:        mock_gemini.models.generate_content.return_value.text = (
+ai_service/backend/tests/test_syllabus_generation.py:106:        call = mock_gemini.models.generate_content.call_args.kwargs
+ai_service/backend/tests/test_syllabus_generation.py:118:        mock_gemini.models.generate_content.side_effect = Exception(
+ai_service/backend/tests/test_syllabus_generation.py:122:        mock_groq.chat.completions.create.return_value.choices = [
+ai_service/backend/tests/test_syllabus_generation.py:129:        mock_gemini.models.generate_content.assert_called_once()
+ai_service/backend/tests/test_syllabus_generation.py:130:        mock_groq.chat.completions.create.assert_called_once()
+ai_service/backend/tests/test_syllabus_generation.py:131:        messages = mock_groq.chat.completions.create.call_args.kwargs["messages"]
+ai_service/backend/tests/test_syllabus_generation.py:139:        mock_gemini.models.generate_content.return_value.text = (
+ai_service/backend/tests/test_syllabus_generation.py:143:        mock_groq.chat.completions.create.return_value.choices = [
+ai_service/backend/tests/test_syllabus_generation.py:150:        mock_groq.chat.completions.create.assert_called_once()
+ai_service/backend/tests/test_syllabus_generation.py:155:        mock_gemini.models.generate_content.side_effect = Exception(
+ai_service/backend/tests/test_syllabus_generation.py:158:        mock_groq.chat.completions.create.side_effect = Exception(
+ai_service/backend/tests/test_syllabus_generation.py:191:        mock_gemini.models.generate_content.return_value.text = json.dumps(self.cards)
+ai_service/backend/tests/test_syllabus_generation.py:198:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/backend/tests/test_syllabus_generation.py:206:        mock_gemini.models.generate_content.return_value.text = json.dumps(self.cards)
+ai_service/backend/tests/test_syllabus_generation.py:212:        call = mock_gemini.models.generate_content.call_args.kwargs
+ai_service/backend/tests/test_syllabus_generation.py:216:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/backend/tests/test_syllabus_generation.py:221:        mock_gemini.models.generate_content.side_effect = Exception("unavailable")
+ai_service/backend/tests/test_syllabus_generation.py:222:        mock_groq.chat.completions.create.return_value.choices = [
+ai_service/backend/tests/test_syllabus_generation.py:229:        mock_groq.chat.completions.create.assert_called_once()
+ai_service/backend/tests/test_syllabus_generation.py:234:        mock_gemini.models.generate_content.return_value.text = json.dumps(self.cards[:4])
+ai_service/backend/tests/test_syllabus_generation.py:240:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/backend/tests/test_syllabus_generation.py:256:        mock_gemini.models.generate_content.return_value.text = expected_script
+ai_service/backend/tests/test_syllabus_generation.py:261:        call = mock_gemini.models.generate_content.call_args.kwargs
+ai_service/backend/tests/test_syllabus_generation.py:268:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/backend/tests/test_syllabus_generation.py:275:        mock_gemini.models.generate_content.return_value.text = json.dumps(VALID_QUIZ)
+ai_service/backend/tests/test_syllabus_generation.py:279:        call = mock_gemini.models.generate_content.call_args.kwargs
+ai_service/backend/tests/test_syllabus_generation.py:284:        mock_groq.chat.completions.create.assert_not_called()
+ai_service/tests/test_async_processing.py:58:    def mock_generate_content(*args, **kwargs):
+ai_service/tests/test_async_processing.py:69:    with patch.object(api.gemini_client.models, "generate_content", side_effect=mock_generate_content), \
+ai_service/tests/test_async_processing.py:100:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_gemini_resp), \
+ai_service/tests/test_async_processing.py:147:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_gemini_resp), \
+ai_service/tests/test_async_processing.py:171:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_gemini_resp), \
+ai_service/tests/test_generation_cache.py:154:            "generate_content",
+ai_service/tests/test_generation_cache.py:158:            api.groq_client.chat.completions,
+ai_service/tests/test_generation_metadata.py:45:    with patch("api.gemini_client.models.generate_content", side_effect=Exception("Fail")), \
+ai_service/tests/test_generation_metadata.py:46:         patch("api.groq_client.chat.completions.create", side_effect=Exception("Fail")):
+ai_service/tests/test_generation_metadata.py:64:    with patch("api.gemini_client.models.generate_content", return_value=mock_gemini_response), \
+ai_service/tests/test_generation_metadata.py:129:    with patch("api.gemini_client.models.generate_content", side_effect=Exception("Gemini failed")), \
+ai_service/tests/test_generation_metadata.py:130:         patch("api.groq_client.chat.completions.create", return_value=mock_groq_response), \
+ai_service/tests/test_inference_timeouts.py:52:        "generate_content",
+ai_service/tests/test_inference_timeouts.py:55:        api.groq_client.chat.completions,
+ai_service/tests/test_inference_timeouts.py:75:        "generate_content",
+ai_service/tests/test_inference_timeouts.py:78:        api.groq_client.chat.completions,
+ai_service/tests/test_inference_timeouts.py:96:        "generate_content",
+ai_service/tests/test_inference_timeouts.py:99:        api.groq_client.chat.completions,
+ai_service/tests/test_llm_timeout.py:33:    """Verify gemini_client.models.generate_content in /generate-syllabus receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:38:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_resp) as mock_gen:
+ai_service/tests/test_llm_timeout.py:48:    """Verify groq_client.chat.completions.create in /generate-syllabus fallback receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:53:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timed out")), \
+ai_service/tests/test_llm_timeout.py:54:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq:
+ai_service/tests/test_llm_timeout.py:63:    """Verify gemini_client.models.generate_content in /generate-quiz receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:79:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_resp) as mock_gen:
+ai_service/tests/test_llm_timeout.py:89:    """Verify groq_client.chat.completions.create in /generate-quiz fallback receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:105:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timeout")), \
+ai_service/tests/test_llm_timeout.py:106:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq:
+ai_service/tests/test_llm_timeout.py:116:    """Verify gemini_client.models.generate_content in process_lesson receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:122:    with patch.object(api.gemini_client.models, "generate_content", return_value=mock_resp) as mock_gen, \
+ai_service/tests/test_llm_timeout.py:149:    """Verify groq_client.chat.completions.create in process_lesson fallback receives explicit timeout."""
+ai_service/tests/test_llm_timeout.py:155:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timed out")), \
+ai_service/tests/test_llm_timeout.py:156:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq, \
+ai_service/tests/test_llm_timeout.py:191:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Request timed out")), \
+ai_service/tests/test_llm_timeout.py:192:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq:
+ai_service/tests/test_llm_timeout.py:215:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timed out")), \
+ai_service/tests/test_llm_timeout.py:216:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq:
+ai_service/tests/test_llm_timeout.py:230:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timed out")), \
+ai_service/tests/test_llm_timeout.py:231:         patch.object(api.groq_client.chat.completions, "create", return_value=mock_groq_resp) as mock_groq, \
+ai_service/tests/test_llm_timeout.py:271:    with patch.object(api.gemini_client.models, "generate_content", side_effect=gemini_timeout), \
+ai_service/tests/test_llm_timeout.py:272:         patch.object(api.groq_client.chat.completions, "create", side_effect=groq_timeout):
+ai_service/tests/test_llm_timeout.py:302:    with patch.object(api.gemini_client.models, "generate_content", side_effect=TimeoutError("Gemini timeout")), \
+ai_service/tests/test_llm_timeout.py:303:         patch.object(api.groq_client.chat.completions, "create", side_effect=APITimeoutError(request=httpx.Request("POST", "https://api.groq.com"))):
+ai_service/tests/test_llm_timeout.py:356:        test_client.models.generate_content(
+ai_service/tests/test_llm_timeout.py:386:        test_client.chat.completions.create(
+ai_service/tests/test_logging_redaction.py:63:            "api.gemini_client.models.generate_content",
+ai_service/tests/test_logging_redaction.py:67:            "api.groq_client.chat.completions.create",
+ai_service/tests/test_provider_model_config.py:31:        def generate_content(self, **kwargs):
