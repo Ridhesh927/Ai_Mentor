@@ -25,6 +25,12 @@ generation_cache: TTLCache = TTLCache(maxsize=1000, ttl=3600)
 
 def compute_cache_key(data: LessonRequest) -> str:
     """Compute a canonical SHA-256 hash for identical lesson generation parameters."""
+    preferences = (
+        data.preferences.model_dump(exclude_none=True)
+        if data.preferences
+        else {}
+    )
+
     cache_data = json.dumps(
         {
             "course": data.course,
@@ -35,17 +41,14 @@ def compute_cache_key(data: LessonRequest) -> str:
             "gender": data.gender,
             "speech_rate": data.speech_rate,
             "speech_pitch": data.speech_pitch,
-            "preferences": (
-                data.preferences.model_dump(exclude_none=True)
-                if data.preferences
-                else None
-            ),
+            "preferences": preferences,
         },
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
     )
     return hashlib.sha256(cache_data.encode("utf-8")).hexdigest()
+
 
 
 def compute_base_filename(topic: str, force: bool = False) -> str:
@@ -62,8 +65,6 @@ def remove_failed_generation_cache(base_filename: str) -> None:
     for key, cached_filename in list(generation_cache.items()):
         if cached_filename == base_filename:
             generation_cache.pop(key, None)
-
-
 def queue_job(base_filename: str, cache_key: str | None = None, force: bool = False) -> None:
     """Register a new job in the queue and active tracking set."""
     if not force and cache_key:
@@ -78,8 +79,6 @@ def queue_job(base_filename: str, cache_key: str | None = None, force: bool = Fa
         },
     }
     active_jobs.add(base_filename)
-
-
 def try_queue_job(
     base_filename: str,
     cache_key: str | None = None,
@@ -93,8 +92,6 @@ def try_queue_job(
 
         queue_job(base_filename, cache_key=cache_key, force=force)
         return True
-
-
 def init_job_processing(base_filename: str) -> None:
     """Update job status to processing with a timestamp."""
     if base_filename not in job_status:
@@ -115,8 +112,6 @@ def init_job_processing(base_filename: str) -> None:
         job_status[base_filename]["meta"]["timestamps"]["started_at"] = (
             datetime.datetime.now(datetime.timezone.utc).isoformat()
         )
-
-
 def mark_job_failed(
     base_filename: str,
     error: Exception | str | None = None,
@@ -179,16 +174,12 @@ def mark_job_ready(
             timestamps["completed_at"] = datetime.datetime.now(
                 datetime.timezone.utc
             ).isoformat()
-
-
 def get_job_status(job_id: str) -> dict[str, Any]:
     """Retrieve current job status object."""
     status_data = job_status.get(job_id, {"status": "not_found"})
     if isinstance(status_data, str):
         return {"status": status_data}
     return status_data
-
-
 def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
     """Read saved transcript content safely."""
     file_path = os.path.join(base_dir, "outputs", "text", filename)
@@ -196,4 +187,7 @@ def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
         with open(file_path, "r", encoding="utf-8") as f:
             content = f.read()
         return {"content": content}
+
+
+
     return {"error": "Transcript not found"}
