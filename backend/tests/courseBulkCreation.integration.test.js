@@ -5,6 +5,9 @@ process.env.NODE_ENV = "test";
 
 const { sequelize } = await import("../config/db.js");
 
+const { default: calendarTaskMigration } =
+  await import("../migrations/20261211000000-add-deleted-at-to-calendar-tasks.cjs");
+
 const { Course, Module, Lesson } = await import("../models/modelAssociations.js");
 
 const { addModules, addLessons } = await import("../controllers/courseController.js");
@@ -42,6 +45,9 @@ before(async () => {
 
   // Creates missing tables without dropping existing tables.
   await sequelize.sync();
+
+  // Apply only the CalendarTask migration.
+  await calendarTaskMigration.up(sequelize.getQueryInterface(), sequelize.constructor);
 });
 
 after(async () => {
