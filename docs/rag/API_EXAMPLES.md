@@ -146,12 +146,7 @@ The response is illustrative. Generated syllabus content depends on the configur
   "questions": [
     {
       "question": "What is the purpose of a variable in Python?",
-      "options": [
-        "To store data",
-        "To repeat a loop",
-        "To import a library",
-        "To define a class"
-      ],
+      "options": ["To store data", "To repeat a loop", "To import a library", "To define a class"],
       "correct_index": 0,
       "explanation": "Variables store values that can be used and updated in a program."
     }
@@ -397,7 +392,6 @@ This endpoint requires both OAuth authentication and the AI service key.
 
 Actual reply content depends on the configured assistant provider.
 
-
 ## 14. Split Text into Chunks
 
 ### POST /chunk-text
@@ -431,9 +425,7 @@ The endpoint returns `chunk_count` and a `chunks` array. This example shows one 
         "course": "Python Fundamentals",
         "module": "Programming",
         "lesson": "Core Concepts",
-        "headings": [
-          "Python Fundamentals"
-        ]
+        "headings": ["Python Fundamentals"]
       },
       "page_range": [1, 2],
       "token_estimate": 15,
@@ -450,14 +442,14 @@ This endpoint previews text chunks. It does not represent a complete document up
 
 Common HTTP status codes:
 
-| HTTP status | Meaning |
-|---|---|
-| 200 | Request succeeded |
-| 401 | Missing or invalid authentication |
-| 403 | Insufficient OAuth scope |
-| 413 | Text exceeds the configured upload-size limit |
-| 422 | Request validation failed |
-| 503 | Required authentication configuration is unavailable or service is temporarily unavailable |
+| HTTP status | Meaning                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| 200         | Request succeeded                                                                          |
+| 401         | Missing or invalid authentication                                                          |
+| 403         | Insufficient OAuth scope                                                                   |
+| 413         | Text exceeds the configured upload-size limit                                              |
+| 422         | Request validation failed                                                                  |
+| 503         | Required authentication configuration is unavailable or service is temporarily unavailable |
 
 Validation errors generally include a `detail` field describing the invalid request.
 
