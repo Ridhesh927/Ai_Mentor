@@ -1,6 +1,6 @@
 # Phase 2 - Model Discovery & Selection
 
-- Commit SHA: e8df0026bff06e2a23a44cf7baf79418f9067eda
+- Commit SHA: b1b74b373e8571e90337de8c69784abfd851ee9d
 - Branch: research/lightweight-llm
 
 ## 1. Hardware Inventory (Measured)
