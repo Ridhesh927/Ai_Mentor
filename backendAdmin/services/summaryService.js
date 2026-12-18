@@ -1,5 +1,5 @@
 import { LessonContent } from "../models/index.js";
-import { getAIServiceHeaders } from "../utils/aiService.js";
+import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_INTRODUCTION_LENGTH = 5000;
@@ -60,7 +60,7 @@ export const requestSummary = async (
 
   let headers;
   try {
-    headers = getAIServiceHeaders(serviceKey);
+    headers = await getAIServiceHeaders(serviceKey);
   } catch {
     throw new SummaryServiceError("SERVICE_CONFIGURATION", 500);
   }

@@ -53,6 +53,7 @@ User.init(
       allowNull: false,
     },
 
+    isBlocked: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     status: {
       type: DataTypes.ENUM("active", "on-hold"),
       defaultValue: "active",
@@ -118,12 +119,16 @@ User.init(
       type: DataTypes.DATE,
       allowNull: true,
     },
-
     // Tracks whether the user has completed first-time onboarding
     // (bio, avatar, and for Google users: name + password)
     isProfileComplete: {
       type: DataTypes.BOOLEAN,
       defaultValue: false,
+    },
+
+    sessions: {
+      type: DataTypes.JSONB,
+      defaultValue: [],
     },
   },
   {
