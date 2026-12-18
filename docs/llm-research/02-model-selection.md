@@ -16,3 +16,7 @@
 | Shortlist candidate 1 (1.5B-3B instruct) | verify card | ~1.5B-3B | verify card | Q4_K_M (estimate) | ~1.5-3 GB (estimate) | llama.cpp / Ollama | Candidate (pending disk space) |
 | Shortlist candidate 2 (1B-4B instruct) | verify card | ~1B-4B | verify card | Q4_K_M (estimate) | ~1.5-4 GB (estimate) | llama.cpp / Ollama | Candidate (pending RAM/VRAM check) |
 | 7B-8B instruct baseline | verify card | 7B-8B | verify card | Q4_K_M | >5-6 GB + KV (estimate) | Deferred | Rejected for local 7.85 GB RAM |
+
+## 3. Storage Workaround & Next Checks
+- Drive D: ~112.55 GB free (use for local model artifacts/cache instead of C:).
+- Before Phase 4: verify exact Hugging Face/Ollama model IDs, licenses, context windows, and update candidate table from placeholder entries.
