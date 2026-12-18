@@ -1,3 +1,4 @@
+import "../../shared/server/prime-test-token.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, afterEach, before, mock, test } from "node:test";
@@ -189,6 +190,7 @@ test("returns 404 when the requested course does not exist", async () => {
 test("generates and persists a valid syllabus using the shared credential and transaction", async () => {
   installAuthenticatedModels();
   const providerFetch = mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer fixture-token");
     assert.equal(options.headers["x-service-key"], "route-test-credential");
     assert.equal(options.headers["Content-Type"], "application/json");
     return new Response(JSON.stringify(syllabus), {

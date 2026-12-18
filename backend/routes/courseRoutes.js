@@ -12,6 +12,7 @@ import {
   addLessons,
   addModules,
   generateCourseSyllabusWithAI,
+  getRecommendedCourses,
 } from "../controllers/courseController.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { admin } from "../middleware/authMiddleware.js";
@@ -22,6 +23,7 @@ import {
   addLessonsSchema,
   updateLessonVideoSchema,
   addSubtopicsSchema,
+  getCoursesQuerySchema,
 } from "../schemas/courseSchema.js";
 import { syllabusGenerationLimiter } from "../middleware/aiRateLimiter.js";
 import feedbackRoutes from "./feedbackRoutes.js";
@@ -33,12 +35,12 @@ const router = express.Router();
 ======================= */
 
 // PUBLIC
-router.route("/").get(getCourses);
+router.route("/").get(validate({ query: getCoursesQuerySchema }), getCourses);
 
 // PROTECTED (KEEP BEFORE :id)
-router.route("/my-courses").get(protect, getMyCourses);
+router.route("/my-courses").get(protect, validate({ query: getCoursesQuerySchema }), getMyCourses);
 router.route("/stats/cards").get(protect, getStatsCards);
-
+router.route("/recommendations").get(protect, getRecommendedCourses);
 // COURSE LEARNING
 router.route("/:id/learning").get(protect, getCourseLearningData);
 

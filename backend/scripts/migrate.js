@@ -16,7 +16,7 @@ const ownershipTable = "MigrationOwnership";
 const PGVECTOR_MIGRATION = "20261206190000-enable-pgvector-extension.cjs";
 const MINIMUM_PGVECTOR_VERSION = "0.5.0";
 
-const migrationNames = [
+const baselineNames = [
   "20250531000000-create-payment.cjs",
   "20261008190000-add-userId-to-aivideo.cjs",
   "20261008191600-add-meta-to-aivideos.cjs",
@@ -24,13 +24,16 @@ const migrationNames = [
 ];
 
 export const rollbackMigrationNames = [
-  ...migrationNames,
+  ...baselineNames,
+  "20261127193000-add-payment-integrity-constraints.cjs",
   "20261211000000-add-deleted-at-to-calendar-tasks.cjs",
+  "20261214000000-align-shared-schema.cjs",
+  "20261214010000-video-voice-key.cjs",
 ];
 
 /**
- * Selects the final item in Umzug's ordered `executed()` list and refuses
- * rollback if that latest executed migration is not eligible.
+ * Selects the latest versioned migration and refuses rollback if it is not
+ * in the explicitly supported rollback set.
  */
 export function selectRollbackMigration(
   executedMigrations,
@@ -40,7 +43,7 @@ export function selectRollbackMigration(
     return null;
   }
 
-  const latest = executedMigrations.at(-1);
+  const latest = [...executedMigrations].sort((a, b) => a.name.localeCompare(b.name)).at(-1);
   if (!eligibleNames.includes(latest.name)) {
     throw new Error(
       `Refusing to roll back: latest executed migration "${latest.name}" is not eligible for rollback.`,
@@ -246,7 +249,7 @@ export async function baseline({
   const executedNames = new Set(executed.map((migration) => migration.name));
   const skippedMigrations = [];
 
-  for (const name of migrationNames) {
+  for (const name of baselineNames) {
     if (name === PGVECTOR_MIGRATION) {
       if (vectorExtensions.length === 0) {
         skippedMigrations.push(`${name}: pgvector is not installed.`);
@@ -310,7 +313,7 @@ async function main() {
         return;
       }
 
-      await umzug.down();
+      await umzug.down({ migrations: [lastMigration.name] });
 
       console.log(`Reverted ${lastMigration.name}.`);
     } else if (command === "baseline") {

@@ -1,5 +1,6 @@
 import { CalendarTask } from "../models/modelAssociations.js";
 import { AppError, BadRequestError, NotFoundError, forwardError } from "../utils/error.js";
+
 // @desc Get all calendar tasks for user
 // @route GET /api/calendar
 // @access Private
@@ -12,7 +13,6 @@ export const getCalendarTasks = async (req, res, next) => {
     });
     res.status(200).json(tasks);
   } catch (error) {
-    console.error("GET CALENDAR TASKS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -23,6 +23,7 @@ export const getCalendarTasks = async (req, res, next) => {
         [],
         error?.message || "Calendar task lookup failed",
       ),
+      error,
     );
   }
 };
@@ -41,7 +42,6 @@ export const createCalendarTask = async (req, res, next) => {
     });
     res.status(201).json(task);
   } catch (error) {
-    console.error("CREATE CALENDAR TASK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -52,6 +52,7 @@ export const createCalendarTask = async (req, res, next) => {
         [],
         error?.message || "Calendar task creation failed",
       ),
+      error,
     );
   }
 };
@@ -73,9 +74,8 @@ export const updateCalendarTask = async (req, res, next) => {
     res.status(200).json(task);
   } catch (error) {
     if (error?.parent?.code === "22P02" || error?.original?.code === "22P02") {
-      return forwardError(next, res, new BadRequestError("Invalid task ID"));
+      return forwardError(next, res, new BadRequestError("Invalid task ID"), error);
     }
-    console.error("UPDATE CALENDAR TASK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -86,6 +86,7 @@ export const updateCalendarTask = async (req, res, next) => {
         [],
         error?.message || "Calendar task update failed",
       ),
+      error,
     );
   }
 };
@@ -104,9 +105,8 @@ export const deleteCalendarTask = async (req, res, next) => {
     res.status(200).json({ success: true, message: "Task deleted successfully" });
   } catch (error) {
     if (error?.parent?.code === "22P02" || error?.original?.code === "22P02") {
-      return forwardError(next, res, new BadRequestError("Invalid task ID"));
+      return forwardError(next, res, new BadRequestError("Invalid task ID"), error);
     }
-    console.error("DELETE CALENDAR TASK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -117,6 +117,7 @@ export const deleteCalendarTask = async (req, res, next) => {
         [],
         error?.message || "Calendar task deletion failed",
       ),
+      error,
     );
   }
 };
@@ -145,9 +146,8 @@ export const restoreCalendarTask = async (req, res, next) => {
     });
   } catch (error) {
     if (error?.parent?.code === "22P02" || error?.original?.code === "22P02") {
-      return forwardError(next, res, new BadRequestError("Invalid task ID"));
+      return forwardError(next, res, new BadRequestError("Invalid task ID"), error);
     }
-    console.error("RESTORE CALENDAR TASK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -158,6 +158,7 @@ export const restoreCalendarTask = async (req, res, next) => {
         [],
         error?.message || "Calendar task restoration failed",
       ),
+      error,
     );
   }
 };

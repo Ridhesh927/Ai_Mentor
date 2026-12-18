@@ -6,7 +6,9 @@ process.env.NODE_ENV = "test";
 const associations = await import("../models/modelAssociations.js");
 const { Course, Module, Lesson, LessonContent } = associations;
 const { sequelize } = await import("../config/db.js");
-const { addLessonsSchema, updateLessonVideoSchema } = await import("../schemas/courseSchema.js");
+const { addLessonsSchema, updateLessonVideoSchema, getCoursesQuerySchema } =
+  await import("../schemas/courseSchema.js");
+const { Op } = await import("sequelize");
 const validate = (await import("../middleware/validate.js")).default;
 const { protect, admin } = await import("../middleware/authMiddleware.js");
 const {
@@ -20,6 +22,7 @@ const {
   getMyCourses,
   getStatsCards,
   updateLessonVideo,
+  getRecommendedCourses,
 } = await import("../controllers/courseController.js");
 
 const originals = {
@@ -756,4 +759,234 @@ test("updateLessonVideo route middleware blocks unauthenticated and non-admin us
   });
   assert.equal(nonAdminOutcome.state.statusCode, 403);
   assert.equal(adminNext, false);
+});
+test("getRecommendedCourses ranks category matches first, excludes enrolled, and grounds reasons", async () => {
+  let queryOptions;
+  Course.findAll = async (options) => {
+    queryOptions = options;
+    return [
+      course({ id: 1, title: "React Basics", category: "Web", level: "Beginner", rating: 4.2 }),
+      course({ id: 2, title: "Python Intro", category: "AI", level: "Beginner", rating: 4.8 }),
+      course({
+        id: 3,
+        title: "Advanced React",
+        category: "Web",
+        level: "Intermediate",
+        rating: 4.3,
+      }),
+    ];
+  };
+
+  const { state, res } = response();
+  await getRecommendedCourses(
+    {
+      query: { limit: "2" },
+      user: { purchasedCourses: [{ courseId: 1 }] },
+    },
+    res,
+  );
+
+  assert.deepEqual(queryOptions.where, { status: "published" });
+  assert.equal(state.statusCode, 200);
+  assert.equal(state.body.recommendations.length, 2);
+  // Course 1 is excluded (already enrolled); Course 3 matches enrolled "Web" category (+3) > Course 2 (+1 rating)
+  assert.equal(state.body.recommendations[0].id, 3);
+  assert.equal(state.body.recommendations[0].reason, "Matches your interest in Web");
+  assert.equal(state.body.recommendations[1].id, 2);
+  assert.equal(state.body.recommendations[1].reason, "Fits your Beginner learning level");
+});
+
+test("getRecommendedCourses handles cold-start and all-enrolled empty states", async () => {
+  Course.findAll = async () => [
+    course({ id: 1, title: "Course A", category: "Web", level: "Beginner", rating: 4.0 }),
+  ];
+
+  let outcome = response();
+  await getRecommendedCourses({ query: {}, user: { purchasedCourses: [] } }, outcome.res);
+  assert.equal(outcome.state.statusCode, 200);
+  assert.equal(outcome.state.body.recommendations.length, 1);
+  assert.equal(outcome.state.body.recommendations[0].reason, "Beginner-friendly Web course");
+
+  outcome = response();
+  await getRecommendedCourses(
+    { query: {}, user: { purchasedCourses: [{ courseId: 1 }] } },
+    outcome.res,
+  );
+  assert.equal(outcome.state.statusCode, 200);
+  assert.deepEqual(outcome.state.body.recommendations, []);
+});
+
+test("getRecommendedCourses route requires authentication", async () => {
+  const { state, res } = response();
+  let nextCalled = false;
+  await protect({ headers: {} }, res, () => {
+    nextCalled = true;
+  });
+  assert.equal(state.statusCode, 401);
+  assert.equal(nextCalled, false);
+});
+
+test("getCourses returns server-paginated results, safe filters, whitelisted sorting, and facets", async () => {
+  let countOptions;
+  let facetOptions;
+  Course.findAndCountAll = async (options) => {
+    countOptions = options;
+    return {
+      count: 15,
+      rows: [course({ id: 2, title: "Postgres Essentials", category: "Databases", priceValue: 0 })],
+    };
+  };
+  Course.findAll = async (options) => {
+    facetOptions = options;
+    return [
+      { category: "Databases", level: "Beginner" },
+      { category: "Web", level: "Intermediate" },
+    ];
+  };
+
+  const { state, res } = response();
+  await getCourses(
+    {
+      validatedQuery: {
+        q: "post%",
+        category: ["Database"],
+        level: ["Beginner"],
+        price: ["free"],
+        sort: "price_asc",
+        page: 2,
+        limit: 5,
+        paginated: true,
+      },
+    },
+    res,
+  );
+
+  assert.equal(countOptions.where.status, "published");
+  assert.deepEqual(countOptions.where.category, { [Op.in]: ["Database", "Databases"] });
+  assert.deepEqual(countOptions.where.level, { [Op.in]: ["Beginner"] });
+  assert.equal(countOptions.where[Op.and].length, 2);
+  assert.deepEqual(countOptions.order, [
+    ["priceValue", "ASC"],
+    ["id", "ASC"],
+  ]);
+  assert.equal(countOptions.limit, 5);
+  assert.equal(countOptions.offset, 5);
+  assert.deepEqual(facetOptions.where, { status: "published" });
+
+  assert.deepEqual(state.body.pagination, {
+    page: 2,
+    limit: 5,
+    total: 15,
+    totalPages: 3,
+    hasNextPage: true,
+    hasPrevPage: true,
+  });
+  assert.deepEqual(state.body.facets, {
+    categories: ["Database", "Web"],
+    levels: ["Beginner", "Intermediate"],
+  });
+  assert.deepEqual(state.body.applied, {
+    q: "post%",
+    category: ["Database"],
+    level: ["Beginner"],
+    price: ["free"],
+    sort: "price_asc",
+  });
+  assert.equal(state.body.courses.length, 1);
+  assert.equal(state.body.courses[0].id, 2);
+});
+
+test("getCoursesQuerySchema rejects invalid sort, price, page, and limit values", () => {
+  const middleware = validate({ query: getCoursesQuerySchema });
+
+  for (const badQuery of [
+    { sort: "title;DROP TABLE" },
+    { price: "crypto" },
+    { page: "0" },
+    { page: "abc" },
+    { limit: "99" },
+  ]) {
+    const { state, res } = response();
+    let nextCalled = false;
+    middleware({ query: badQuery, path: "/api/courses" }, res, () => {
+      nextCalled = true;
+    });
+    assert.equal(state.statusCode, 400);
+    assert.equal(state.body.error.code, "VALIDATION_ERROR");
+    assert.equal(nextCalled, false);
+  }
+
+  const { res } = response();
+  const req = {
+    query: {
+      q: "  react ",
+      category: "Web, Database",
+      price: "Free",
+      sort: "RATING",
+      page: "2",
+      limit: "12",
+    },
+  };
+  let passed = false;
+  middleware(req, res, () => {
+    passed = true;
+  });
+  assert.equal(passed, true);
+  assert.deepEqual(req.validatedQuery, {
+    q: "react",
+    category: ["Web", "Database"],
+    price: ["free"],
+    sort: "rating",
+    page: 2,
+    limit: 12,
+  });
+});
+
+test("getCourses defaults unsafe direct queries and getMyCourses respects ownership in catalog mode", async () => {
+  let exploreOptions;
+  Course.findAndCountAll = async (options) => {
+    exploreOptions = options;
+    return { count: 0, rows: [] };
+  };
+  Course.findAll = async () => [];
+
+  let outcome = response();
+  await getCourses(
+    {
+      query: { paginated: "true", sort: "invalidSort", price: "bad", page: "-2", limit: "999" },
+    },
+    outcome.res,
+  );
+  assert.deepEqual(exploreOptions.order, [
+    ["createdAt", "ASC"],
+    ["id", "ASC"],
+  ]);
+  assert.equal(exploreOptions.limit, 50);
+  assert.equal(exploreOptions.offset, 0);
+  assert.equal(outcome.state.body.applied.sort, "oldest");
+  assert.deepEqual(outcome.state.body.applied.price, []);
+
+  let myOptions;
+  Course.findAndCountAll = async (options) => {
+    myOptions = options;
+    return { count: 1, rows: [course({ id: 9, title: "Owned Paid", priceValue: 999 })] };
+  };
+  outcome = response();
+  await getMyCourses(
+    {
+      user: { purchasedCourses: [{ courseId: 9 }] },
+      validatedQuery: { paginated: true, price: ["paid"], sort: "title_desc", page: 1, limit: 12 },
+    },
+    outcome.res,
+  );
+  assert.deepEqual(myOptions.where.id, ["9"]);
+  assert.equal(myOptions.where.status, "published");
+  assert.deepEqual(myOptions.where.priceValue, { [Op.gt]: 0 });
+  assert.deepEqual(myOptions.order, [
+    ["title", "DESC"],
+    ["id", "DESC"],
+  ]);
+  assert.equal(myOptions.distinct, true);
+  assert.equal(outcome.state.body.courses.length, 1);
+  assert.equal(outcome.state.body.pagination.total, 1);
 });

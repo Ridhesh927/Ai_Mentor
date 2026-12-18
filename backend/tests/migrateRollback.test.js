@@ -20,6 +20,17 @@ test("selects CalendarTask migration for rollback when it is the latest executed
   assert.equal(selected?.name, "20261211000000-add-deleted-at-to-calendar-tasks.cjs");
 });
 
+test("selects the newest supported target migration without mutating execution order", () => {
+  const executed = [
+    { name: "20261214010000-video-voice-key.cjs" },
+    { name: "20261214000000-align-shared-schema.cjs" },
+  ];
+
+  const selected = selectRollbackMigration(executed, rollbackMigrationNames);
+  assert.equal(selected?.name, "20261214010000-video-voice-key.cjs");
+  assert.equal(executed[0].name, "20261214010000-video-voice-key.cjs");
+});
+
 test("refuses to roll back CalendarTask migration when a newer migration is executed", () => {
   const executed = [
     { name: "20250531000000-create-payment.cjs" },
@@ -30,6 +41,14 @@ test("refuses to roll back CalendarTask migration when a newer migration is exec
   assert.throws(
     () => selectRollbackMigration(executed, rollbackMigrationNames),
     /Refusing to roll back: latest executed migration "20261218000000-newer-unlisted-migration\.cjs" is not eligible for rollback/,
+  );
+});
+
+test("refuses to roll back the protected bootstrap migration", () => {
+  assert.throws(
+    () =>
+      selectRollbackMigration([{ name: "20250530000000-bootstrap.cjs" }], rollbackMigrationNames),
+    /not eligible for rollback/,
   );
 });
 

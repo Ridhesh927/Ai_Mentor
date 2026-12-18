@@ -3,9 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const serviceDir = __dirname;
+const repositoryDir = path.resolve(serviceDir, "..");
+const venvDir = path.resolve(repositoryDir, process.env.AI_SERVICE_VENV || "ai_service/.venv");
 const venvPython = path.join(
-  serviceDir,
-  ".venv",
+  venvDir,
   process.platform === "win32" ? "Scripts" : "bin",
   process.platform === "win32" ? "python.exe" : "python",
 );
