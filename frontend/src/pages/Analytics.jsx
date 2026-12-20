@@ -1,3 +1,4 @@
+import LearningActivityCard from "../components/dashboard/LearningActivityCard";
 import {
   BookOpen,
   Calendar,
@@ -23,8 +24,12 @@ import {
   Users,
   Flame,
 } from "lucide-react";
+import {
+  getDailyActivity,
+  calculateStudyStreaks,
+} from "../components/dashboard/learningActivityData";
 import { apiFetch as fetch } from "../lib/api";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "react-i18next";
@@ -47,7 +52,7 @@ const Analytics = () => {
   const [tasks, setTasks] = useState({});
   const [completedTaskKeys, setCompletedTaskKeys] = useState([]);
   const [newTask, setNewTask] = useState("");
-  const [streak, setStreak] = useState(0);
+ // const [streak, setStreak] = useState(0);
   const [activeTab, setActiveTab] = useState("courses");
   const [pageLoading, setPageLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -61,6 +66,17 @@ const Analytics = () => {
     Upcoming: "📅",
   };
 
+
+  const studyStreaks = useMemo(() => {
+  const dailyActivity = getDailyActivity(studySessions);
+
+  return calculateStudyStreaks(dailyActivity);
+}, [studySessions]);
+
+const streak = studyStreaks.currentStreak;
+
+
+   // 
   const statusIcons = {
     Completed: <CheckCircle className="w-4 h-4 text-[#28A745]" />,
     Ongoing: <Clock className="w-4 h-4 text-[#FFC107]" />,
@@ -183,7 +199,7 @@ const Analytics = () => {
   }, [user, loadData]);
 
   // Streak calculation
-  useEffect(() => {
+ /* useEffect(() => {
     const todayStr = new Date().toDateString();
     const lastLoginStr = localStorage.getItem("lastLogin");
     let currentStreak = parseInt(localStorage.getItem("streak")) || 0;
@@ -198,7 +214,8 @@ const Analytics = () => {
       localStorage.setItem("lastLogin", todayStr);
       setStreak(currentStreak);
     } else setStreak(currentStreak);
-  }, []);
+  }, []); */
+
 
   // Load tasks
   useEffect(() => {
