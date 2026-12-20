@@ -86,13 +86,11 @@ const Dashboard = () => {
 
 
   // Load dashboard data
-  useEffect(() => {
-    if (!loading) {
-      window.dispatchEvent(
-        new Event("app:initial-content-ready"),
-      );
-    }
-  }, [loading]);
+useEffect(() => {
+  if (!loading) {
+    window.dispatchEvent(new Event("app:initial-content-ready"));
+  }
+}, [loading]);
 
 
   useEffect(() => {
