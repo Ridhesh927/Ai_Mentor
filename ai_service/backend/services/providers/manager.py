@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import count
 import json
 import logging
 from typing import Any
@@ -119,12 +120,12 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
       ]
     }}
 
-    Generate exactly {data.question_count} questions. Each question must have exactly 4 options,
+    Generate exactly {data.questions_count} questions. Each question must have exactly 4 options,
     a correct_index from 0 to 3, and a clear explanation.
     """
     user_data = {
         "lesson": data.lesson,
-        "question_count": data.question_count,
+        "questions_count": data.questions_count,
     }
 
     for attempt in range(2):
@@ -170,9 +171,9 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
             quiz_data = json.loads(text.strip())
             validated_quiz = QuizResponse.model_validate(quiz_data)
 
-            if len(validated_quiz.questions) != data.question_count:
+            if len(validated_quiz.questions) != data.questions_count:
                 raise ValueError(
-                                 f"Quiz must contain exactly {data.question_count} questions."
+                                 f"Quiz must contain exactly {data.questions_count} questions."
                 )
 
             for question in validated_quiz.questions:
@@ -206,7 +207,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
     requested count.
     """
     user_data = {
-        "count": data.count,
+    "count": data.count,
         "transcript": data.transcript,
     }
 

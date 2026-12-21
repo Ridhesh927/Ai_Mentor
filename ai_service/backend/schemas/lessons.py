@@ -55,7 +55,7 @@ class ExplainCodeRequest(APIRequest):
 
 class QuizRequest(APIRequest):
     lesson: str = Field(..., min_length=1, max_length=30000)
-    question_count: int = Field(default=4, ge=1, le=10)
+    questions_count: int = Field(default=4, ge=1, le=10)
 
 
 class QuizQuestion(BaseModel):
@@ -71,7 +71,7 @@ class QuizResponse(BaseModel):
 
 class FlashcardRequest(APIRequest):
     transcript: str = Field(..., min_length=1, max_length=30000)
-    count: int = Field(5, ge=5, le=10)
+count: int = Field(5, ge=5, le=10)
 
 
 class Flashcard(BaseModel):
