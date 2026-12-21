@@ -279,6 +279,133 @@ test("learning data returns ordered modules, lessons, content, and first current
   assert.equal(state.body.currentLesson.id, 20);
 });
 
+const learningModules = [
+  { id: 10, title: "Empty" },
+  { id: 11, title: "Current title" },
+  { id: 12, title: "Final module" },
+  { id: 13, title: "Trailing empty" },
+];
+
+const setupLearningSyllabus = () => {
+  Course.findByPk = async () => course();
+  Module.findAll = async () => learningModules;
+  Lesson.findAll = async ({ where: { moduleId } }) =>
+    ({
+      11: [
+        { id: 20, title: "First", completed: true },
+        { id: 21, title: "Updated lesson", completed: true },
+      ],
+      12: [{ id: 22, title: "Last" }],
+    })[moduleId] || [];
+};
+
+const openLearningCourse = async (purchasedCourses) => {
+  const { state, res } = response();
+  await getCourseLearningData(
+    { params: { id: "1" }, user: { role: "user", purchasedCourses } },
+    res,
+  );
+  assert.equal(state.statusCode, 200);
+  return state.body;
+};
+
+test("learning data selects the learner's saved unfinished lesson or syllabus fallback", async () => {
+  setupLearningSyllabus();
+  const scenarios = [
+    { name: "first visit and empty modules", progress: undefined, id: 20, module: "Current title" },
+    {
+      name: "saved unfinished lesson with renamed module",
+      progress: {
+        currentLesson: { lessonId: "21", moduleTitle: "Old title", title: "Old lesson" },
+      },
+      id: 21,
+      module: "Current title",
+    },
+    {
+      name: "saved completed lesson",
+      progress: { currentLesson: { lessonId: 21 }, completedLessons: [{ lessonId: "21" }] },
+      id: 20,
+      module: "Current title",
+    },
+    {
+      name: "removed saved lesson",
+      progress: { currentLesson: { lessonId: 99 }, completedLessons: [{ lessonId: 20 }] },
+      id: 21,
+      module: "Current title",
+    },
+    {
+      name: "all completed",
+      progress: { completedLessons: [20, "21", 22].map((lessonId) => ({ lessonId })) },
+      id: 22,
+      module: "Final module",
+    },
+    {
+      name: "missing completed lessons",
+      progress: { currentLesson: { lessonId: 22 } },
+      id: 22,
+      module: "Final module",
+    },
+    {
+      name: "missing current lesson",
+      progress: { completedLessons: null },
+      id: 20,
+      module: "Current title",
+    },
+  ];
+  for (const { name, progress, id, module } of scenarios) {
+    const body = await openLearningCourse([{ courseId: "1", progress }]);
+    assert.equal(body.currentLesson.id, id, name);
+    assert.equal(body.currentLesson.module, module, name);
+    assert.deepEqual(
+      body.modules.map((item) => item.id),
+      [10, 11, 12, 13],
+    );
+    if (id === 21) assert.equal(body.currentLesson.title, "Updated lesson");
+  }
+});
+
+test("learning data ignores other courses' progress and foreign saved lessons", async () => {
+  setupLearningSyllabus();
+  const body = await openLearningCourse([
+    {
+      courseId: 2,
+      progress: { currentLesson: { lessonId: 22 }, completedLessons: [{ lessonId: 20 }] },
+    },
+    { courseId: 1, progress: { currentLesson: { lessonId: 99 } } },
+  ]);
+  assert.equal(body.currentLesson.id, 20);
+  assert.equal(body.currentLesson.module, "Current title");
+});
+
+test("learning data keeps learners' saved positions separate without mutating progress", async () => {
+  setupLearningSyllabus();
+  const learners = [
+    [
+      {
+        courseId: 1,
+        progress: { currentLesson: { lessonId: 21 }, completedLessons: [{ lessonId: 20 }] },
+      },
+    ],
+    [{ courseId: 1, progress: { currentLesson: { lessonId: 22 }, completedLessons: [] } }],
+  ];
+  const before = structuredClone(learners);
+  for (const [index, purchasedCourses] of learners.entries()) {
+    const body = await openLearningCourse(purchasedCourses);
+    assert.equal(body.currentLesson.id, index === 0 ? 21 : 22);
+    assert.equal(body.currentLesson.module, index === 0 ? "Current title" : "Final module");
+  }
+  assert.deepEqual(learners, before);
+});
+
+test("learning data returns null for a syllabus with only empty modules", async () => {
+  setupLearningSyllabus();
+  Lesson.findAll = async () => [];
+  const body = await openLearningCourse([
+    { courseId: 1, progress: { currentLesson: { lessonId: 20 } } },
+  ]);
+  assert.equal(body.currentLesson, null);
+});
+
 test("getStatsCards returns the published course count", async () => {
   Course.count = async (options) => {
     assert.deepEqual(options, { where: { status: "published" } });

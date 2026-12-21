@@ -518,18 +518,26 @@ const getCourseLearningData = async (req, res, next) => {
       }),
     );
 
-    let currentLesson = null;
-
-    for (const module of formattedModules) {
-      const firstLesson = module.lessons?.[0];
-      if (firstLesson) {
-        currentLesson = {
-          ...firstLesson,
-          module: module.title,
-        };
-        break;
-      }
-    }
+    const enrollment = req.user.purchasedCourses?.find(
+      (entry) => entry?.courseId != null && String(entry.courseId) === String(course.id),
+    );
+    const progress = enrollment?.progress;
+    const completedIds = new Set(
+      (Array.isArray(progress?.completedLessons) ? progress.completedLessons : [])
+        .filter((entry) => entry?.lessonId != null)
+        .map((entry) => String(entry.lessonId)),
+    );
+    const lessons = formattedModules.flatMap((module) =>
+      module.lessons.map((lesson) => ({ ...lesson, module: module.title })),
+    );
+    const savedId = progress?.currentLesson?.lessonId;
+    const savedLesson =
+      savedId == null ? null : lessons.find((lesson) => String(lesson.id) === String(savedId));
+    const currentLesson =
+      (savedLesson && !completedIds.has(String(savedLesson.id)) ? savedLesson : null) ??
+      lessons.find((lesson) => !completedIds.has(String(lesson.id))) ??
+      lessons.at(-1) ??
+      null;
 
     res.json({
       modules: formattedModules,
