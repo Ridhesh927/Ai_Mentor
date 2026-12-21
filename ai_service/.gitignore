@@ -26,7 +26,7 @@ var/
 venv/
 ENV/
 .venv/
-
+venv311/
 # Environment Variables
 .env
 .env.local
