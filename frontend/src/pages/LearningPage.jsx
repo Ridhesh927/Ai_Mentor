@@ -26,6 +26,7 @@ import toast from "react-hot-toast";
 import { ChevronRight, Home } from "lucide-react";
 
 const TRANSCRIPT_PANEL_ID = "lesson-transcript-panel";
+const STUDY_ACTIVITY_FLUSH_INTERVAL_SECONDS = 15 * 60;
 
 export default function Learning() {
   const { t } = useTranslation();
@@ -80,6 +81,9 @@ export default function Learning() {
   const hasRestoredProgressRef = useRef(false);
   const jumpToTimeRef = useRef(null);
   const lastSavedTimeRef = useRef(0);
+  const lastStudyActivityAtRef = useRef(null);
+  const studySecondsRef = useRef(0);
+  const retryStudyTimeOnPauseRef = useRef(false);
   const generationRequestIdRef = useRef(0);
   const generationResumeRef = useRef(null);
   const playRequestedRef = useRef(false);
@@ -552,6 +556,67 @@ export default function Learning() {
   );
 
   // ─── Helper functions ───
+  const flushStudyTime = useCallback(async ({ force = false } = {}) => {
+    if (
+      (retryStudyTimeOnPauseRef.current && !force) ||
+      studySecondsRef.current <= 0
+    ) {
+      return;
+    }
+
+    const seconds = studySecondsRef.current;
+    studySecondsRef.current = 0;
+
+    try {
+      const response = await fetch("/api/analytics/study-session", {
+        method: "POST",
+        body: JSON.stringify({
+          hours: seconds / 3600,
+          date: new Date().toISOString(),
+        }),
+        keepalive: true,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Study activity API failed: ${response.status}`);
+      }
+
+      retryStudyTimeOnPauseRef.current = false;
+    } catch (error) {
+      studySecondsRef.current += seconds;
+      retryStudyTimeOnPauseRef.current = true;
+      console.error("Error recording study activity:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isPlaying) return;
+
+    lastStudyActivityAtRef.current = null;
+    void flushStudyTime({ force: true });
+  }, [isPlaying, flushStudyTime]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        lastStudyActivityAtRef.current = null;
+        void flushStudyTime({ force: true });
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [flushStudyTime]);
+
+  useEffect(
+    () => () => {
+      void flushStudyTime({ force: true });
+    },
+    [flushStudyTime],
+  );
+
   const saveLessonData = async (lessonId, data) => {
     try {
       const token = localStorage.getItem("token");
@@ -702,8 +767,31 @@ export default function Learning() {
 
   const handleProgress = () => {
     if (videoRef.current) {
+      const video = videoRef.current;
       const vidDuration = videoRef.current.duration;
       const vidCurrentTime = videoRef.current.currentTime;
+
+      if (!video.paused && document.visibilityState === "visible") {
+        const now = Date.now();
+        const previousActivityAt = lastStudyActivityAtRef.current;
+        const elapsedSeconds =
+          previousActivityAt === null ? 0 : (now - previousActivityAt) / 1000;
+
+        if (elapsedSeconds > 0 && elapsedSeconds <= 2) {
+          studySecondsRef.current += elapsedSeconds;
+          if (
+            studySecondsRef.current >= STUDY_ACTIVITY_FLUSH_INTERVAL_SECONDS &&
+            !retryStudyTimeOnPauseRef.current
+          ) {
+            void flushStudyTime();
+          }
+        }
+
+        lastStudyActivityAtRef.current = now;
+      } else {
+        lastStudyActivityAtRef.current = null;
+      }
+
       if (isFinite(vidDuration) && vidDuration > 0) setDuration(vidDuration);
       setCurrentTime(vidCurrentTime);
       const currentProgressPercent = vidDuration > 0 ? (vidCurrentTime / vidDuration) * 100 : 0;

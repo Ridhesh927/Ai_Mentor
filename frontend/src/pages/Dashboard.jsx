@@ -183,13 +183,15 @@ useEffect(() => {
 
 
   // Verified study-session data from analytics API
-  const studySessions = useMemo(
-    () =>
-      Array.isArray(analyticsData?.studySessions)
-        ? analyticsData.studySessions
-        : [],
-    [analyticsData?.studySessions],
-  );
+  const studySessions = useMemo(() => {
+    if (Array.isArray(analyticsData?.studySessions)) {
+      return analyticsData.studySessions;
+    }
+
+    return Array.isArray(user?.analytics?.studySessions)
+      ? user.analytics.studySessions
+      : [];
+  }, [analyticsData?.studySessions, user?.analytics?.studySessions]);
 
 
   // Calculate daily activity from actual study sessions
