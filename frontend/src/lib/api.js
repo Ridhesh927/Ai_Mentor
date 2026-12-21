@@ -138,6 +138,10 @@ export function fetchMyCourseCatalog(params = {}, options = {}) {
   return fetchCatalogEndpoint("/api/courses/my-courses", params, options);
 }
 
+export async function fetchCourseLessons(courseId, options = {}) {
+  return apiFetch(`/api/courses/${courseId}/learning`, options);
+}
+
 const inspectAxiosResponse = (response) => {
   if (response?.status === 401) {
     const config = response.config;
