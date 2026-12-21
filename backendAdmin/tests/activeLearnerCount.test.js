@@ -1,4 +1,3 @@
-
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -58,9 +57,7 @@ afterEach(() => {
 });
 
 test("counts recent lesson views even without course-level activity", async () => {
-  const recent = new Date(
-    fixedNow.getTime() - 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const recent = new Date(fixedNow.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
   User.findAll = async () => [
     makeUser("asha", [
@@ -86,9 +83,7 @@ test("counts recent lesson views even without course-level activity", async () =
 });
 
 test("counts activity exactly seven days old", async () => {
-  const exactlySevenDaysAgo = new Date(
-    fixedNow.getTime() - 7 * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const exactlySevenDaysAgo = new Date(fixedNow.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
   User.findAll = async () => [
     makeUser("ravi", [
@@ -106,9 +101,7 @@ test("counts activity exactly seven days old", async () => {
 });
 
 test("counts each learner only once across multiple courses and lessons", async () => {
-  const recent = new Date(
-    fixedNow.getTime() - 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const recent = new Date(fixedNow.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
   User.findAll = async () => [
     makeUser("asha", [
@@ -141,13 +134,9 @@ test("counts each learner only once across multiple courses and lessons", async 
 });
 
 test("does not count old, future, or invalid activity dates", async () => {
-  const old = new Date(
-    fixedNow.getTime() - 9 * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const old = new Date(fixedNow.getTime() - 9 * 24 * 60 * 60 * 1000).toISOString();
 
-  const future = new Date(
-    fixedNow.getTime() + 60 * 60 * 1000,
-  ).toISOString();
+  const future = new Date(fixedNow.getTime() + 60 * 60 * 1000).toISOString();
 
   User.findAll = async () => [
     makeUser("meera", [

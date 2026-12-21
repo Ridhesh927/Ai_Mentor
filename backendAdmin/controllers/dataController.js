@@ -13,63 +13,59 @@ export const getAllEnrollments = async (req, res) => {
     const coursePriceMap = {};
     courses.forEach((c) => (coursePriceMap[c.id] = c.priceValue || 0));
 
-    
-if (type === "stats") {
-  let totalEnrollments = 0,
-    totalRevenue = 0,
-    activeUsersSet = new Set();
+    if (type === "stats") {
+      let totalEnrollments = 0,
+        totalRevenue = 0,
+        activeUsersSet = new Set();
 
-  const now = new Date();
-  const activeThresholdDays = 7;
-  const activeThresholdMs = activeThresholdDays * 24 * 60 * 60 * 1000;
+      const now = new Date();
+      const activeThresholdDays = 7;
+      const activeThresholdMs = activeThresholdDays * 24 * 60 * 60 * 1000;
 
-  const isRecentActivity = (value) => {
-    if (!value) return false;
+      const isRecentActivity = (value) => {
+        if (!value) return false;
 
-    const activityTime = new Date(value).getTime();
+        const activityTime = new Date(value).getTime();
 
-    return (
-      Number.isFinite(activityTime) &&
-      activityTime >= now.getTime() - activeThresholdMs &&
-      activityTime <= now.getTime()
-    );
-  };
-
-  users.forEach((u) => {
-    (u.purchasedCourses || []).forEach((c) => {
-      totalEnrollments++;
-      totalRevenue += coursePriceMap[c.courseId] || 0;
-
-      if (!activeUsersSet.has(u.id)) {
-        const lessonData = c.progress?.lessonData || {};
-
-        const hasRecentCourseActivity = isRecentActivity(
-          c.progress?.lastWatched,
+        return (
+          Number.isFinite(activityTime) &&
+          activityTime >= now.getTime() - activeThresholdMs &&
+          activityTime <= now.getTime()
         );
+      };
 
-        const hasRecentLessonActivity = Object.values(lessonData).some(
-          (lesson) =>
-            isRecentActivity(lesson?.watchHistory?.lastWatched),
-        );
+      users.forEach((u) => {
+        (u.purchasedCourses || []).forEach((c) => {
+          totalEnrollments++;
+          totalRevenue += coursePriceMap[c.courseId] || 0;
 
-        if (hasRecentCourseActivity || hasRecentLessonActivity) {
-          activeUsersSet.add(u.id);
-        }
-      }
-    });
-  });
+          if (!activeUsersSet.has(u.id)) {
+            const lessonData = c.progress?.lessonData || {};
 
-  return res.json({
-    success: true,
-    data: {
-      totalEnrollments,
-      totalUsers: users.length,
-      activeUsers: activeUsersSet.size,
-      totalRevenue,
-      totalCourses: courses.length,
-    },
-  });
-}
+            const hasRecentCourseActivity = isRecentActivity(c.progress?.lastWatched);
+
+            const hasRecentLessonActivity = Object.values(lessonData).some((lesson) =>
+              isRecentActivity(lesson?.watchHistory?.lastWatched),
+            );
+
+            if (hasRecentCourseActivity || hasRecentLessonActivity) {
+              activeUsersSet.add(u.id);
+            }
+          }
+        });
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          totalEnrollments,
+          totalUsers: users.length,
+          activeUsers: activeUsersSet.size,
+          totalRevenue,
+          totalCourses: courses.length,
+        },
+      });
+    }
 
     if (type === "list") {
       const page = parseInt(req.query.page) || 1,
