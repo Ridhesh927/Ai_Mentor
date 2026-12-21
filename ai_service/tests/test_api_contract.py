@@ -229,3 +229,29 @@ def test_generate_flashcards_calls_provider_and_returns_cards(client, monkeypatc
     request = generate_mock.call_args.args[0]
     assert request.transcript == "A lesson transcript."
     assert request.count == 5
+
+@pytest.mark.parametrize(
+    ("path", "payload", "limit"),
+    [
+        ("/generate-syllabus", {"course_title": ""}, None),
+        ("/generate-syllabus", {"course_title": "x" * 201}, "200 characters"),
+        ("/generate-quiz", {"lesson": ""}, None),
+        ("/generate-quiz", {"lesson": "x" * 10001}, "10000 characters"),
+    ],
+)
+def test_syllabus_and_quiz_reject_empty_or_oversized_inputs(
+    client, monkeypatch, path, payload, limit
+):
+    provider_mock = Mock(side_effect=AssertionError("provider must not be called"))
+    if path == "/generate-syllabus":
+        monkeypatch.setattr(provider_manager, "generate_syllabus", provider_mock)
+    else:
+        monkeypatch.setattr(provider_manager, "generate_quiz", provider_mock)
+
+    response = client.post(path, json=payload)
+
+    assert response.status_code == 422
+    if limit:
+        assert limit in response.json()["detail"][0]["msg"]
+    provider_mock.assert_not_called()
+

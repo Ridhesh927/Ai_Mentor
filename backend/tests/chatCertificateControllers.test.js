@@ -1,5 +1,6 @@
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { Op } from "sequelize";
 
 process.env.NODE_ENV = "test";
 
@@ -14,6 +15,7 @@ const originals = {
   userFindByPk: User.findByPk,
   preferenceFindOne: Preference.findOne,
   courseFindByPk: Course.findByPk,
+  courseFindAll: Course.findAll,
 };
 
 const response = () => {
@@ -44,12 +46,14 @@ beforeEach(() => {
   User.findByPk = async () => null;
   Preference.findOne = async () => null;
   Course.findByPk = async () => null;
+  Course.findAll = async () => [];
 });
 
 after(() => {
   User.findByPk = originals.userFindByPk;
   Preference.findOne = originals.preferenceFindOne;
   Course.findByPk = originals.courseFindByPk;
+  Course.findAll = originals.courseFindAll;
 });
 
 test("chat context is scoped to the authenticated user and supplies defaults", async () => {
@@ -194,13 +198,31 @@ test("chat exposes preferences, settings, and current lesson deterministically",
 });
 
 test("certificate list calculates completed and in-progress course statistics", async () => {
-  Course.findByPk = async (id) => ({
-    id,
-    title: `Course ${id}`,
-    lessonsCount: id === 1 ? 2 : 3,
-    image: null,
-    category: "Development",
-  });
+  let findByPkCalls = 0;
+  let findAllCalls = 0;
+  Course.findByPk = async () => {
+    findByPkCalls += 1;
+    return null;
+  };
+  Course.findAll = async () => {
+    findAllCalls += 1;
+    return [
+      {
+        id: 1,
+        title: "Course 1",
+        lessonsCount: 2,
+        image: null,
+        category: "Development",
+      },
+      {
+        id: 2,
+        title: "Course 2",
+        lessonsCount: 3,
+        image: null,
+        category: "Development",
+      },
+    ];
+  };
   const req = {
     user: {
       purchasedCourses: [
@@ -211,6 +233,8 @@ test("certificate list calculates completed and in-progress course statistics", 
   };
   const { state, res } = response();
   await getCertificates(req, res);
+  assert.equal(findByPkCalls, 0);
+  assert.equal(findAllCalls, 1);
   assert.deepEqual(state.body.stats, {
     totalEnrolled: 2,
     completed: 1,
@@ -219,6 +243,199 @@ test("certificate list calculates completed and in-progress course statistics", 
   });
   assert.equal(state.body.courses[0].isCompleted, true);
   assert.equal(state.body.courses[1].isCompleted, false);
+});
+
+test("certificate list skips course queries when learner has no enrollments", async () => {
+  let findByPkCalls = 0;
+  let findAllCalls = 0;
+  Course.findByPk = async () => {
+    findByPkCalls += 1;
+    return null;
+  };
+  Course.findAll = async () => {
+    findAllCalls += 1;
+    return [];
+  };
+
+  for (const purchasedCourses of [[], null, undefined]) {
+    const { state, res } = response();
+    await getCertificates({ user: { purchasedCourses } }, res);
+    assert.deepEqual(state.body, {
+      stats: {
+        totalEnrolled: 0,
+        completed: 0,
+        certificatesEarned: 0,
+        inProgress: 0,
+      },
+      courses: [],
+    });
+  }
+
+  assert.equal(findByPkCalls, 0);
+  assert.equal(findAllCalls, 0);
+});
+
+test("certificate list batches 20 courses and preserves enrollment order", async () => {
+  let findByPkCalls = 0;
+  let findAllCalls = 0;
+  let capturedWhere;
+
+  const courses = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1,
+    title: `Course ${index + 1}`,
+    image: `/img/${index + 1}.png`,
+    category: index % 2 === 0 ? "Backend" : "Frontend",
+    lessonsCount: 4,
+  }));
+
+  Course.findByPk = async () => {
+    findByPkCalls += 1;
+    return null;
+  };
+  Course.findAll = async (options) => {
+    findAllCalls += 1;
+    capturedWhere = options.where;
+    // Return in reverse order to ensure original enrollment order is preserved.
+    return [...courses].reverse();
+  };
+
+  const enrollments = courses.map((course, index) => ({
+    courseId: course.id,
+    progress: {
+      completedLessons: index % 2 === 0 ? [1, 2, 3, 4] : [1],
+    },
+  }));
+
+  const { state, res } = response();
+  await getCertificates({ user: { purchasedCourses: enrollments } }, res);
+
+  assert.equal(findByPkCalls, 0);
+  assert.equal(findAllCalls, 1);
+  assert.deepEqual(
+    capturedWhere.id[Op.in],
+    courses.map((c) => c.id),
+  );
+  assert.deepEqual(state.body.stats, {
+    totalEnrolled: 20,
+    completed: 10,
+    certificatesEarned: 10,
+    inProgress: 10,
+  });
+  assert.deepEqual(
+    state.body.courses.map((c) => c.courseId),
+    courses.map((c) => c.id),
+  );
+  assert.equal(state.body.courses[0].courseTitle, "Course 1");
+  assert.equal(state.body.courses[0].courseImage, "/img/1.png");
+  assert.equal(state.body.courses[0].isCompleted, true);
+  assert.equal(state.body.courses[1].isCompleted, false);
+});
+
+test("certificate list keeps fallback behavior for missing courses and legacy IDs", async () => {
+  let capturedWhere;
+  Course.findAll = async (options) => {
+    capturedWhere = options.where;
+    return [
+      {
+        id: 1,
+        title: "Node Mastery",
+        image: "/node.png",
+        category: "Backend",
+        lessons: "3 of 4",
+        lessonsCount: null,
+      },
+      {
+        id: 3,
+        title: "React Basics",
+        image: "/react.png",
+        category: "Frontend",
+        lessons: "5 lessons",
+        lessonsCount: null,
+      },
+    ];
+  };
+
+  const req = {
+    user: {
+      purchasedCourses: [
+        {
+          courseId: "1",
+          progress: {
+            completedLessons: [1],
+            lessonData: {
+              1: { watchHistory: { progressPercent: 100 } },
+              2: { watchHistory: { progressPercent: 95 } },
+              3: { watchHistory: { progressPercent: 96 } },
+              4: { watchHistory: { progressPercent: 98 } },
+              5: { watchHistory: { progressPercent: 99 } },
+            },
+          },
+        },
+        {
+          courseId: 2,
+          courseTitle: "Archived Course",
+          progress: { completedLessons: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+        },
+        {
+          courseId: 3,
+          progress: { completedLessons: [1, 2] },
+        },
+        {
+          courseId: null,
+          progress: {},
+        },
+      ],
+    },
+  };
+
+  const { state, res } = response();
+  await getCertificates(req, res);
+
+  assert.deepEqual(capturedWhere.id[Op.in], [1, 2, 3]);
+  assert.deepEqual(state.body.stats, {
+    totalEnrolled: 4,
+    completed: 2,
+    certificatesEarned: 2,
+    inProgress: 2,
+  });
+  assert.deepEqual(state.body.courses, [
+    {
+      courseId: "1",
+      courseTitle: "Node Mastery",
+      courseImage: "/node.png",
+      category: "Backend",
+      isCompleted: true,
+      completedLessons: 4,
+      totalLessons: 4,
+    },
+    {
+      courseId: 2,
+      courseTitle: "Archived Course",
+      courseImage: null,
+      category: "General",
+      isCompleted: true,
+      completedLessons: 10,
+      totalLessons: 10,
+    },
+    {
+      courseId: 3,
+      courseTitle: "React Basics",
+      courseImage: "/react.png",
+      category: "Frontend",
+      isCompleted: false,
+      completedLessons: 2,
+      totalLessons: 5,
+    },
+    {
+      courseId: null,
+      courseTitle: "Unknown Course",
+      courseImage: null,
+      category: "General",
+      isCompleted: false,
+      completedLessons: 0,
+      totalLessons: 10,
+    },
+  ]);
 });
 
 test("certificate generation validates required course, ownership, name, and completion", async () => {

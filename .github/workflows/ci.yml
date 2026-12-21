@@ -285,9 +285,12 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # Pinned pgvector 1.0.0 image for PostgreSQL 16 (verified on Docker Hub).
+        # Digest: sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        image: pgvector/pgvector:1.0.0-pg16
         env:
           POSTGRES_DB: ai_test
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
