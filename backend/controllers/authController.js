@@ -2,7 +2,11 @@ import crypto from "crypto";
 import User from "../models/User.js";
 import jwt from "jsonwebtoken";
 import { Op } from "sequelize";
-import { ensureProfileCompleteness, formatFullName } from "../utils/userUtils.js";
+import {
+  ensureProfileCompleteness,
+  formatFullName,
+  resolveGoogleProfileNames,
+} from "../utils/userUtils.js";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { authServices } from "../services/authExternalServices.js";
 import {
@@ -254,19 +258,8 @@ const googleLogin = async (req, res, next) => {
 
     const uid = decodedToken.uid;
     const email = decodedToken.email;
-    const name = decodedToken.name || email.split("@")[0];
-    let firstName = decodedToken.given_name || decodedToken.name?.split(" ")[0] || "";
-    let lastName =
-      decodedToken.family_name || decodedToken.name?.split(" ").slice(1).join(" ") || "";
+    const { firstName, lastName, fullName } = resolveGoogleProfileNames(decodedToken);
     const avatar_url = decodedToken.picture || null;
-
-    // Fallback if given_name and family_name are missing
-    if (!firstName && !lastName && name) {
-      const nameParts = name.trim().split(/\s+/);
-      firstName = nameParts[0] || "";
-      lastName = nameParts.slice(1).join(" ") || "";
-    }
-    const fullName = formatFullName(firstName, lastName);
 
     let user = await User.findOne({ where: { email } });
     let isNewUser = false;
@@ -287,23 +280,26 @@ const googleLogin = async (req, res, next) => {
         return forwardError(next, res, new ForbiddenError("Account suspended"));
       }
 
-      let changed = false;
+      let nameChanged = false;
+      let avatarChanged = false;
 
-      if (!user.firstName && firstName) {
+      if (!user.firstName?.trim() && firstName) {
         user.firstName = firstName;
-        changed = true;
+        nameChanged = true;
       }
-      if (!user.lastName && lastName) {
+      if (!user.lastName?.trim() && lastName) {
         user.lastName = lastName;
-        changed = true;
+        nameChanged = true;
       }
       if (!user.avatar_url && avatar_url) {
         user.avatar_url = avatar_url;
-        changed = true;
+        avatarChanged = true;
       }
 
-      if (changed) {
-        user.name = formatFullName(user.firstName, user.lastName);
+      if (nameChanged || avatarChanged) {
+        if (nameChanged) {
+          user.name = formatFullName(user.firstName, user.lastName);
+        }
         await user.save();
       }
     }
