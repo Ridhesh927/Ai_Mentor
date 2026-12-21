@@ -117,6 +117,15 @@ def init_job_processing(base_filename: str) -> None:
         )
 
 
+def update_job_stage(base_filename: str, stage: str) -> None:
+    """Update the current generation stage for a job."""
+    if base_filename not in job_status:
+        return
+
+    job_status[base_filename]["status"] = "processing"
+    job_status[base_filename]["stage"] = stage
+
+
 def mark_job_failed(
     base_filename: str,
     error: Exception | str | None = None,

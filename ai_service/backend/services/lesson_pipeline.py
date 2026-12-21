@@ -19,6 +19,7 @@ from backend.services.job_tracker import (
     mark_job_failed,
     shutdown_failed_jobs,
     remove_failed_generation_cache,
+    update_job_stage,
 )
 from backend.services import media_processor
 from backend.services.providers import manager as provider_manager
@@ -119,7 +120,8 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
         )
 
         log_event("INFO", "User preferences", configured=bool(data.preferences))
-
+        # Stage 1: Generate the educational script
+        update_job_stage(base_filename, "script_generation")
         script_generator = _resolve_callable(
             "generate_lesson_script", provider_manager.generate_lesson_script
         )
@@ -158,7 +160,8 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
             selected_voice = voices.get_voice(data.voice_id)
             rate = data.speech_rate if data.speech_rate else "+0%"
             pitch = data.speech_pitch if data.speech_pitch else "+0Hz"
-
+            # Stage 2: Generate AI audio narration
+            update_job_stage(base_filename, "audio_generation")
             tts_fn = _resolve_callable("generate_tts", media_processor.generate_tts)
             await tts_fn(
                 script, audio_path, voice_id=selected_voice, rate=rate, pitch=pitch
@@ -180,7 +183,8 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                 failure_code="narration_failed",
             )
             return
-
+         # Stage 3: Render and synchronize the video
+        update_job_stage(base_filename, "video_rendering")
         # 5️⃣ Try AI Avatar Video
         avatar_video_url = None
         renderer_used = "did"
@@ -322,8 +326,9 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                 "Subtitle generation failed; video remains available",
                 error=short_error(sub_err),
             )
-
-        # 7️⃣ Upload to Cloudinary
+        # Stage 4: Upload video to Cloudinary
+        update_job_stage(base_filename, "cloudinary_upload")
+        # 7. Upload to Cloudinary
         cloudinary_url = None
         try:
             log_event("RUN", "Uploading lesson video")
