@@ -43,7 +43,7 @@ class LessonRequest(APIRequest):
 
 
 class SyllabusRequest(APIRequest):
-    course_title: str = Field(..., min_length=1, max_length=100)
+    course_title: str = Field(..., min_length=1, max_length=200)
     category: str | None = Field(None, max_length=100)
 
 
@@ -54,7 +54,7 @@ class ExplainCodeRequest(APIRequest):
 
 
 class QuizRequest(APIRequest):
-    lesson: str = Field(..., min_length=1, max_length=30000)
+    lesson: str = Field(..., min_length=1, max_length=10000)
 
 
 class QuizQuestion(BaseModel):

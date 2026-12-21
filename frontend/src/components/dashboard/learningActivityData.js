@@ -18,7 +18,6 @@ export const formatDateKey = (date) => {
 
   return `${year}-${month}-${day}`;
 };
-
 /**
  * Parses a session date without allowing invalid dates.
  */
@@ -34,7 +33,6 @@ export const getSessionDateKey = (value) => {
 
   return formatDateKey(date);
 };
-
 /**
  * Converts a verified study session into hours.
  *
@@ -154,4 +152,3 @@ export const getCalendarDays = (year, month) => {
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ];
 };
-

@@ -644,8 +644,8 @@ useEffect(() => {
 
 
 
-        {/* Learning summary */} 
-        
+        {/* Learning summary */}
+
         <section
           className="grid grid-cols-2 gap-3 xl:grid-cols-4"
           aria-label="Learning summary"
@@ -991,5 +991,3 @@ useEffect(() => {
 
 
 export default Dashboard;
-
-

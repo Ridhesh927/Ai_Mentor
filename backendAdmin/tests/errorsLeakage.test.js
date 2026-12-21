@@ -1,3 +1,4 @@
+import "../../shared/server/prime-test-token.mjs";
 import { test, describe, before, after, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -161,7 +162,10 @@ describe("syllabus provider errors", () => {
       code: "PROVIDER_UNAVAILABLE",
       retryable: true,
     });
-    assert.ok(!loggedText().includes("503"));
+    const { requestId, ...fields } = JSON.parse(loggedText());
+    assert.equal(requestId, res.body.requestId);
+    assert.equal(fields.errorCode, "PROVIDER_UNAVAILABLE");
+    assert.ok(!JSON.stringify(fields).includes("503"));
   });
 
   test("provider is unreachable", async () => {
