@@ -6,6 +6,7 @@
 - Controlled change: num_predict 128 -> 256 (num_ctx=512, timeout=180, --json-mode)
 
 ## Results
+
 - `qwen2.5:3b`: 6/6 valid JSON, total 53098.2 ms (~53.1s) (`experiments/llm/results/qwen2.5-3b-json-p256.jsonl`)
   - summary-001: VALID (17045.2 ms, len=32)
   - summary-002: VALID (6247.6 ms, len=59)
@@ -22,4 +23,5 @@
   - lesson-003: VALID (8641.7 ms, len=198)
 
 ## Recommendation
+
 - Prefer `qwen2.5:3b` with `--json-mode` and `num_predict=256` for initial local JSON experiments, while adding schema/field checks before Phase 8 routing integration.
