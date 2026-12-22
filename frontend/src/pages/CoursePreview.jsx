@@ -168,6 +168,18 @@ export default function CoursePreview() {
       cancelled = true;
     };
   }, [courseId]);
+
+  useEffect(() => {
+    const handleFeedbackUpdated = async (event) => {
+      if (String(event?.detail?.courseId) !== String(courseId)) return;
+      const latest = await getCourseFeedback(courseId).catch(() => null);
+      if (latest) {
+        setFeedbackStats(latest);
+      }
+    };
+    window.addEventListener("courseFeedbackUpdated", handleFeedbackUpdated);
+    return () => window.removeEventListener("courseFeedbackUpdated", handleFeedbackUpdated);
+  }, [courseId]);
   // image error handlers: cycle through candidates
   const handleHeroError = () => {
     const candidates = heroCandidatesRef.current || [];
