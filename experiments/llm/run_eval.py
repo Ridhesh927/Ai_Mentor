@@ -10,8 +10,22 @@ import urllib.request
 import validate_datasets
 
 
-def call_ollama(prompt: str, model: str, host: str, timeout: int = 120) -> tuple[str, float]:
-    payload = json.dumps({"model": model, "prompt": prompt, "stream": False}).encode("utf-8")
+def call_ollama(
+    prompt: str,
+    model: str,
+    host: str,
+    timeout: int = 180,
+    num_ctx: int = 512,
+    num_predict: int = 128,
+) -> tuple[str, float]:
+    payload = json.dumps(
+        {
+            "model": model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"num_ctx": num_ctx, "num_predict": num_predict},
+        }
+    ).encode("utf-8")
     req = urllib.request.Request(
         f"{host.rstrip('/')}/api/generate",
         data=payload,
@@ -29,7 +43,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate local Ollama models on Phase 3 JSONL datasets.")
     parser.add_argument("--model", default=os.getenv("OLLAMA_MODEL", "qwen2.5:3b"))
     parser.add_argument("--host", default=os.getenv("OLLAMA_HOST", "http://localhost:11434"))
-    parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--num-ctx", type=int, default=512)
+    parser.add_argument("--num-predict", type=int, default=128)
     args = parser.parse_args()
 
     base = pathlib.Path("experiments/llm/datasets/evaluation")
@@ -39,7 +55,7 @@ def main() -> int:
         errors.extend(validate_datasets.validate_file(f))
     if errors:
         for err in errors:
-            print(err)
+            print(err, flush=True)
         return 1
 
     for f in files:
@@ -49,14 +65,21 @@ def main() -> int:
             rec = json.loads(line)
             prompt = json.dumps(rec["input"], ensure_ascii=False)
             try:
-                out, ms = call_ollama(prompt, model=args.model, host=args.host, timeout=args.timeout)
-                print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})")
+                out, ms = call_ollama(
+                    prompt,
+                    model=args.model,
+                    host=args.host,
+                    timeout=args.timeout,
+                    num_ctx=args.num_ctx,
+                    num_predict=args.num_predict,
+                )
+                print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})", flush=True)
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode("utf-8", errors="ignore").strip()
-                print(f"{rec['id']}: ollama_http_error status={exc.code} detail={detail}")
+                print(f"{rec['id']}: ollama_http_error status={exc.code} detail={detail}", flush=True)
                 return 2
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                print(f"{rec['id']}: ollama_error ({exc})")
+                print(f"{rec['id']}: ollama_error ({exc})", flush=True)
                 return 2
     return 0
 
