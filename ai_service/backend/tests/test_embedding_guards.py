@@ -126,15 +126,16 @@ def test_pgvector_schema_mismatch_and_model_filter_integration(
         with db.get_db_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute("CREATE EXTENSION IF NOT EXISTS vector")
+                cursor.execute('DROP TABLE IF EXISTS "CourseChunks"')
                 cursor.execute(
                     """
-                    CREATE TEMP TABLE "CourseChunks" (
+                    CREATE TABLE "CourseChunks" (
                         id serial PRIMARY KEY,
                         content text NOT NULL,
                         embedding vector(3) NOT NULL,
                         embedding_model text NOT NULL,
                         embedding_dimension integer NOT NULL
-                    ) ON COMMIT DROP
+                    )
                     """
                 )
 
@@ -184,5 +185,6 @@ def test_pgvector_schema_mismatch_and_model_filter_integration(
                     count_mismatched_model_rows(cursor, configured_model="model-v2")
                     == 1
                 )
+            connection.rollback()
     finally:
         db.close_database_pool()
