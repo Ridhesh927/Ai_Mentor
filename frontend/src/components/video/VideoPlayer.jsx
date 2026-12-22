@@ -69,6 +69,7 @@ export default function VideoPlayer({
   videoRef,
   handleProgress,
   isAIVideoLoading,
+  generationStage,
   isPlaying,
   volume = 1,
   isMuted,
@@ -295,6 +296,32 @@ export default function VideoPlayer({
         <div className="lw-player-loading" role="status">
           <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" size={25} />
           <p>{t(generating ? "learning.workspace.generating" : "learning.player.loading_video")}</p>
+          {generating && (
+            <ol className="lw-generation-steps">
+              {[
+                { id: "script_generation", label: "Drafting Educational Script (Gemini)" },
+                { id: "audio_generation", label: "Synthesizing AI Audio Narration (TTS)" },
+                { id: "video_rendering", label: "Rendering Speaker Video & Syncing Media" },
+                { id: "cloudinary_upload", label: "Uploading to Cloudinary & Stream Ready" },
+              ].map((step, index) => {
+                const stages = ["script_generation", "audio_generation", "video_rendering", "cloudinary_upload"];
+                const activeIndex = stages.indexOf(generationStage);
+                const completed = activeIndex > index;
+                const active = generationStage === step.id;
+
+                return (
+                  <li
+                    key={step.id}
+                    className={completed ? "is-complete" : active ? "is-active" : ""}
+                    aria-current={active ? "step" : undefined}
+                  >
+                    <span>{completed ? "✓" : index + 1}</span>
+                    {step.label}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           {generating && onCancelGeneration && (
             <button type="button" className="lw-cancel-generation" onClick={onCancelGeneration}>
               {t("learning.workspace.cancel_generation")}
