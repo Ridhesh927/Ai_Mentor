@@ -787,23 +787,33 @@ function CoursesPage() {
                       </div>
                       <div className="text-muted text-[10px] uppercase tracking-tighter mt-0.5 flex gap-2 items-center">
                         <span>ID: {course.id}</span>
-                        <span>•</span>
-                        <button onClick={() => setBuilderCourse(course)} className="text-purple-500 hover:text-purple-600 font-bold transition-colors">
+                        <span>ï¿½</span>
+                        <button
+                          onClick={() => setBuilderCourse(course)}
+                          className="text-purple-500 hover:text-purple-600 font-bold transition-colors"
+                        >
                           Builder
                         </button>
-                        <span>•</span>
-                        <button onClick={() => handleViewEnrollments(course)} className="text-teal-500 hover:text-teal-600 font-bold transition-colors">
+                        <span>ï¿½</span>
+                        <button
+                          onClick={() => handleViewEnrollments(course)}
+                          className="text-teal-500 hover:text-teal-600 font-bold transition-colors"
+                        >
                           Students
                         </button>
-                        <span>•</span>
-                        <button type="button" onClick={() => setSelectedCourseForDetails(course)} className="text-blue-500 hover:text-blue-600 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                        <span>ï¿½</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCourseForDetails(course)}
+                          className="text-blue-500 hover:text-blue-600 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                        >
                           Details
                         </button>
                       </div>
                     </td>
                     <td className="pr-4">
                       <span className="px-2.5 py-1 rounded-control bg-canvas-alt border border-border text-[11px] font-bold uppercase tracking-tight text-muted">
-                        {course.category || "—"}
+                        {course.category || "ï¿½"}
                       </span>
                     </td>
                     <td className="pr-4 font-black text-main tracking-tight">
