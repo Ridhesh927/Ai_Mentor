@@ -9,7 +9,6 @@ import {
   TrendingUp,
   Flame,
   Play,
-  MoreVertical,
   ChevronDown,
   ChevronRight,
   RotateCcw,
@@ -402,12 +401,6 @@ const WatchedVideos = () => {
                 {t("watched.resume")}
               </>
             )}
-          </button>
-          <button
-            className="w-7 h-10 flex items-center justify-center text-muted hover:text-main"
-            onClick={() => console.log("More options for", video.title)}
-          >
-            <MoreVertical className="w-4 h-4" />
           </button>
         </div>
       </div>
