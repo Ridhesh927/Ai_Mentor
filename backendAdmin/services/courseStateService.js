@@ -1,5 +1,6 @@
-import { Course, AdminNotification } from "../models/index.js";
+import { Course, AdminNotification, AdminAuditEvent } from "../models/index.js";
 import { sequelize } from "../config/db.js";
+import { recordAdminAudit } from "./adminAuditService.js";
 
 export const COURSE_STATUSES = ["published", "disabled", "deleted"];
 
@@ -54,8 +55,13 @@ const parseExpectedUpdatedAt = (value) => {
  * transaction, optional stale-update check, notification only after commit.
  */
 export const changeCourseStatus = async (
-  { courseId, status, actorRole, expectedUpdatedAt },
-  { database = sequelize, CourseModel = Course, notify = defaultNotify } = {},
+  { courseId, status, actorRole, actorId, expectedUpdatedAt },
+  {
+    database = sequelize,
+    CourseModel = Course,
+    AuditEventModel = AdminAuditEvent,
+    notify = defaultNotify,
+  } = {},
 ) => {
   if (!status || !COURSE_STATUSES.includes(status)) {
     throw new CourseStateError(
@@ -104,8 +110,19 @@ export const changeCourseStatus = async (
       throw new CourseStateError(403, "Only superadmin can restore deleted courses", "FORBIDDEN");
     }
 
+    const previousStatus = course.status;
     course.status = status;
     await course.save({ transaction });
+    await recordAdminAudit(
+      {
+        actorId,
+        action: "course.status_changed",
+        targetType: "course",
+        targetId: course.id,
+        metadata: { previousStatus, status },
+      },
+      { transaction, AuditEventModel },
+    );
     return { course, changed: true };
   });
 

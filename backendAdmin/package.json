@@ -10,9 +10,10 @@
     "seed:payments": "cross-env NODE_ENV=development node scripts/seedPayments.js",
     "seed:payments:dry": "cross-env NODE_ENV=development node scripts/seedPayments.js --dry-run",
     "seed:superadmin": "node scripts/seedSuperAdmin.js",
+    "migrate:audit-events": "node scripts/migrate_admin_audit_events.js",
     "lint": "eslint .",
     "test:postgres-rollback": "node --test tests/syllabusTransaction.integration.test.js",
-    "test": "node --test"
+    "test": "cross-env NODE_ENV=test TEST_DB_DIALECT=sqlite TEST_DB_STORAGE=:memory: node --test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

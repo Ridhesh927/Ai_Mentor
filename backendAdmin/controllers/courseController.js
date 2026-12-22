@@ -80,6 +80,7 @@ export const updateCourseStatus = async (req, res) => {
       courseId: req.params.id,
       status,
       actorRole: req.admin?.role,
+      actorId: req.admin?.id,
       expectedUpdatedAt,
     });
 
