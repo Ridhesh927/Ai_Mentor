@@ -1,0 +1,65 @@
+import argparse
+import json
+import os
+import pathlib
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import validate_datasets
+
+
+def call_ollama(prompt: str, model: str, host: str, timeout: int = 120) -> tuple[str, float]:
+    payload = json.dumps({"model": model, "prompt": prompt, "stream": False}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{host.rstrip('/')}/api/generate",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    start = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    return body.get("response", ""), elapsed_ms
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate local Ollama models on Phase 3 JSONL datasets.")
+    parser.add_argument("--model", default=os.getenv("OLLAMA_MODEL", "qwen2.5:3b"))
+    parser.add_argument("--host", default=os.getenv("OLLAMA_HOST", "http://localhost:11434"))
+    parser.add_argument("--timeout", type=int, default=120)
+    args = parser.parse_args()
+
+    base = pathlib.Path("experiments/llm/datasets/evaluation")
+    files = [base / "summary.jsonl", base / "lesson_script.jsonl"]
+    errors = []
+    for f in files:
+        errors.extend(validate_datasets.validate_file(f))
+    if errors:
+        for err in errors:
+            print(err)
+        return 1
+
+    for f in files:
+        for line in f.read_text(encoding="utf-8-sig").splitlines():
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            prompt = json.dumps(rec["input"], ensure_ascii=False)
+            try:
+                out, ms = call_ollama(prompt, model=args.model, host=args.host, timeout=args.timeout)
+                print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})")
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="ignore").strip()
+                print(f"{rec['id']}: ollama_http_error status={exc.code} detail={detail}")
+                return 2
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                print(f"{rec['id']}: ollama_error ({exc})")
+                return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
