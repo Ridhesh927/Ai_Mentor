@@ -1,10 +1,44 @@
-
+import math
 import os
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 if not os.getenv("PYTEST_CURRENT_TEST"):
     load_dotenv(override=False)
+
+
+def get_cors_allowed_origins() -> list[str]:
+    """Read explicit browser origins when creating the application."""
+    configured = os.getenv(
+        "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5174"
+    )
+    origins = []
+    for entry in configured.split(","):
+        if not entry.strip():
+            continue
+        origin = entry.strip().removesuffix("/")
+        try:
+            url = urlsplit(origin)
+            port = url.port
+        except ValueError:
+            raise ValueError("Invalid origin in CORS_ALLOWED_ORIGINS") from None
+
+        if (
+            url.scheme not in ("http", "https")
+            or not url.hostname
+            or url.username is not None
+            or url.netloc.endswith(":")
+            or origin != f"{url.scheme}://{url.netloc}"
+            or any(char.isspace() or char in "*\\" for char in origin)
+        ):
+            raise ValueError("CORS_ALLOWED_ORIGINS requires explicit HTTP(S) origins")
+
+        # Browsers omit the default port from the Origin header.
+        if (url.scheme, port) in (("http", 80), ("https", 443)):
+            origin = origin.rsplit(":", 1)[0]
+        origins.append(origin.lower())
+    return origins
 
 
 def get_model_config(name: str, default: str) -> str:
@@ -23,10 +57,43 @@ GEMINI_EXPLAIN_MODEL = get_model_config(
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY")
 
 # LLM call timeout in seconds
+FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "300"))
+if FFMPEG_TIMEOUT_SECONDS < 1:
+    raise ValueError("FFMPEG_TIMEOUT_SECONDS must be positive")
+
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60") or "60")
+# Grace period for active jobs during service shutdown
+try:
+    JOB_SHUTDOWN_GRACE_PERIOD_SECONDS = float(
+        os.getenv("JOB_SHUTDOWN_GRACE_PERIOD_SECONDS", "30")
+    )
+except ValueError as exc:
+    raise ValueError(
+        "JOB_SHUTDOWN_GRACE_PERIOD_SECONDS must be a valid non-negative number."
+    ) from exc
+
+if (
+    not math.isfinite(JOB_SHUTDOWN_GRACE_PERIOD_SECONDS)
+    or JOB_SHUTDOWN_GRACE_PERIOD_SECONDS < 0
+):
+    raise ValueError(
+        "JOB_SHUTDOWN_GRACE_PERIOD_SECONDS must be a valid non-negative number."
+    )
 
 # Maximum concurrent lesson-generation jobs
 MAX_ACTIVE_LESSON_JOBS = int(os.getenv("MAX_ACTIVE_LESSON_JOBS", "2") or "2")
+
+# Suggested Retry-After delay (in seconds) for active job status polling
+try:
+    JOB_STATUS_RETRY_AFTER_SECONDS = int(
+        os.getenv("JOB_STATUS_RETRY_AFTER_SECONDS", "5").strip() or "5"
+    )
+except ValueError as exc:
+    raise ValueError(
+        "JOB_STATUS_RETRY_AFTER_SECONDS must be a positive integer."
+    ) from exc
+if JOB_STATUS_RETRY_AFTER_SECONDS < 1:
+    raise ValueError("JOB_STATUS_RETRY_AFTER_SECONDS must be a positive integer.")
 
 # Optional: Fallback AI provider
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -44,6 +111,12 @@ CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET")
 DID_API_KEY = os.getenv("DID_API_KEY")
 DID_API_URL = os.getenv("DID_API_URL", "https://api.d-id.com")
 DID_SOURCE_URL = os.getenv("DID_SOURCE_URL")
+# Maximum avatar video download size in bytes (defaults to 100 MB).
+# Limits incoming D-ID avatar video downloads to prevent memory exhaustion and disk overflow.
+MAX_AVATAR_DOWNLOAD_BYTES = int(
+    os.getenv("MAX_AVATAR_DOWNLOAD_BYTES", str(100 * 1024 * 1024))
+    or str(100 * 1024 * 1024)
+)
 
 GROQ_ENABLED = bool(GROQ_API_KEY)
 
@@ -97,6 +170,9 @@ def validate_config():
     if MAX_ACTIVE_LESSON_JOBS < 1:
         raise ValueError("MAX_ACTIVE_LESSON_JOBS must be at least 1.")
 
+    # Avatar download limit must be positive to ensure bounds are enforced
+    if MAX_AVATAR_DOWNLOAD_BYTES <= 0:
+        raise ValueError("MAX_AVATAR_DOWNLOAD_BYTES must be greater than 0.")
     # Validate PDF safety limits
     if PDF_MAX_BYTES <= 0:
         raise ValueError("PDF_MAX_BYTES must be greater than 0")

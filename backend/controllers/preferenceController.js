@@ -102,7 +102,6 @@ export const getPreferences = async (req, res, next) => {
 
     res.status(200).json(preferences);
   } catch (error) {
-    console.error("GET PREFERENCES ERROR:", error);
     return forwardError(
       next,
       res,
@@ -113,6 +112,7 @@ export const getPreferences = async (req, res, next) => {
         [],
         error?.message || "Preference lookup failed",
       ),
+      error,
     );
   }
 };
@@ -141,7 +141,6 @@ export const createPreferences = async (req, res, next) => {
 
     res.status(201).json(preferences);
   } catch (error) {
-    console.error("CREATE PREFERENCES ERROR:", error);
     return forwardError(
       next,
       res,
@@ -152,6 +151,7 @@ export const createPreferences = async (req, res, next) => {
         [],
         error?.message || "Preference creation failed",
       ),
+      error,
     );
   }
 };
@@ -179,7 +179,6 @@ export const updatePreferences = async (req, res, next) => {
 
     res.status(200).json(preferences);
   } catch (error) {
-    console.error("UPDATE PREFERENCES ERROR:", error);
     return forwardError(
       next,
       res,
@@ -190,6 +189,7 @@ export const updatePreferences = async (req, res, next) => {
         [],
         error?.message || "Preference update failed",
       ),
+      error,
     );
   }
 };
