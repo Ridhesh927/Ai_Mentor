@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "bullmq": "^6.7.14",
+    "bullmq": "^6.7.16",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
