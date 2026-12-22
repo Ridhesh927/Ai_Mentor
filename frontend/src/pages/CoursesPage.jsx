@@ -1,16 +1,19 @@
-import { apiFetch as fetch } from "../lib/api";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch as fetch, fetchCourseCatalog, fetchMyCourseCatalog } from "../lib/api";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Filter,
   GraduationCap,
   LayoutGrid,
   Play,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -19,7 +22,13 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { parseCourseFilters, serializeCourseFilters } from "../utils/courseFiltersUrl";
+import {
+  COURSE_SORT_OPTIONS,
+  DEFAULT_CATALOG_LIMIT,
+  DEFAULT_CATALOG_SORT,
+  parseCourseCatalogParams,
+  serializeCourseCatalogParams,
+} from "../utils/courseFiltersUrl";
 import API_BASE_URL from "../lib/api";
 import ReportModal from "../components/common/ReportModal";
 import toast from "react-hot-toast";
@@ -165,30 +174,75 @@ const ExploreCourseCard = ({ course, enrolled, progress, onAction, actionLabel }
   );
 };
 
+const EMPTY_CATALOG_STATE = {
+  courses: [],
+  pagination: {
+    page: 1,
+    limit: DEFAULT_CATALOG_LIMIT,
+    total: 0,
+    totalPages: 0,
+    hasNextPage: false,
+    hasPrevPage: false,
+  },
+  facets: { categories: [], levels: [] },
+};
+
+const buildPageNumbers = (currentPage, totalPages) => {
+  if (totalPages <= 1) return [];
+  const start = Math.max(1, currentPage - 2);
+  const end = Math.min(totalPages, start + 4);
+  const adjustedStart = Math.max(1, end - 4);
+  const pages = [];
+  for (let p = adjustedStart; p <= end; p += 1) {
+    pages.push(p);
+  }
+  return pages;
+};
+
 const CoursesPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterRef = useRef(null);
+  const initialStateRef = useRef(null);
+  if (!initialStateRef.current) {
+    initialStateRef.current = parseCourseCatalogParams(searchParams);
+  }
 
   const [activeTab, setActiveTab] = useState(() => {
-    const parsed = parseCourseFilters(searchParams);
     if (!searchParams.has("tab") && location?.state?.activeTab === "my-courses") {
       return "my-courses";
     }
-    return parsed.activeTab;
+    return initialStateRef.current.activeTab;
   });
-  const [exploreCourses, setExploreCourses] = useState([]);
+  const [exploreCatalog, setExploreCatalog] = useState(EMPTY_CATALOG_STATE);
+  const [myCatalog, setMyCatalog] = useState(EMPTY_CATALOG_STATE);
   const [myCourses, setMyCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState(
-    () => parseCourseFilters(searchParams).searchQuery,
-  );
+  const [catalogFetching, setCatalogFetching] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const [searchQuery, setSearchQuery] = useState(() => initialStateRef.current.searchQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(() => initialStateRef.current.searchQuery);
   const [showFilters, setShowFilters] = useState(false);
-  const [filters, setFilters] = useState(() => parseCourseFilters(searchParams).filters);
+  const [filters, setFilters] = useState(() => initialStateRef.current.filters);
+  const [sort, setSort] = useState(() => initialStateRef.current.sort);
+  const [page, setPage] = useState(() => initialStateRef.current.page);
+  const [limit, setLimit] = useState(() => initialStateRef.current.limit);
 
   const lastSyncedSearchRef = useRef(searchParams.toString());
+
+  // Debounce typed search queries before querying server & writing URL params.
+  useEffect(() => {
+    if (searchQuery === debouncedQuery) return undefined;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedQuery]);
 
   // Sync URL -> State when user navigates with browser Back/Forward
   useEffect(() => {
@@ -196,7 +250,7 @@ const CoursesPage = () => {
     if (currentSearch === lastSyncedSearchRef.current) return;
     lastSyncedSearchRef.current = currentSearch;
 
-    const parsed = parseCourseFilters(searchParams);
+    const parsed = parseCourseCatalogParams(searchParams);
     const targetTab =
       !searchParams.has("tab") && location?.state?.activeTab === "my-courses"
         ? "my-courses"
@@ -204,22 +258,34 @@ const CoursesPage = () => {
 
     setActiveTab((prev) => (prev === targetTab ? prev : targetTab));
     setSearchQuery((prev) => (prev === parsed.searchQuery ? prev : parsed.searchQuery));
+    setDebouncedQuery((prev) => (prev === parsed.searchQuery ? prev : parsed.searchQuery));
     setFilters((prev) =>
       JSON.stringify(prev) === JSON.stringify(parsed.filters) ? prev : parsed.filters,
     );
+    setSort((prev) => (prev === parsed.sort ? prev : parsed.sort));
+    setPage((prev) => (prev === parsed.page ? prev : parsed.page));
+    setLimit((prev) => (prev === parsed.limit ? prev : parsed.limit));
   }, [searchParams, location?.state?.activeTab]);
 
   // Sync State -> URL query params
   useEffect(() => {
-    const next = serializeCourseFilters({ activeTab, searchQuery, filters });
+    const next = serializeCourseCatalogParams({
+      activeTab,
+      searchQuery: debouncedQuery,
+      filters,
+      sort,
+      page,
+      limit,
+    });
     const nextSearch = next.toString();
     if (nextSearch !== lastSyncedSearchRef.current) {
       lastSyncedSearchRef.current = nextSearch;
       setSearchParams(next, { replace: true });
     }
-  }, [activeTab, searchQuery, filters, setSearchParams]);
+  }, [activeTab, debouncedQuery, filters, sort, page, limit, setSearchParams]);
   const [showEnrollPopup, setShowEnrollPopup] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(null);
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportText, setReportText] = useState("");
@@ -227,30 +293,86 @@ const CoursesPage = () => {
   const [reportType, setReportType] = useState("Select Issue Type");
   const [reportLoading, setReportLoading] = useState(false);
 
-  const loadCourses = async () => {
+  const loadMyCoursesSummary = useCallback(async () => {
     try {
       const token = localStorage.getItem("token");
-      const [exploreResponse, myResponse] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/courses`),
-        fetch(`${API_BASE_URL}/api/courses/my-courses`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-      setExploreCourses(await exploreResponse.json());
-      setMyCourses(myResponse.ok ? await myResponse.json() : []);
-    } catch (error) {
-      console.error("Error fetching courses:", error);
-      toast.error("Courses could not be loaded.");
-    } finally {
-      setLoading(false);
+      if (!token) {
+        setMyCourses([]);
+        return;
+      }
+      const myResponse = await fetch(`${API_BASE_URL}/api/courses/my-courses`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (myResponse.ok) {
+        const data = await myResponse.json();
+        setMyCourses(Array.isArray(data) ? data : data?.courses || []);
+      }
+    } catch {
+      // Summary count/report list failure is non-fatal for catalog discovery.
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadCourses();
-    window.addEventListener("refreshCourses", loadCourses);
-    return () => window.removeEventListener("refreshCourses", loadCourses);
-  }, []);
+    if (!user) return undefined;
+    loadMyCoursesSummary();
+    const handleRefresh = () => {
+      loadMyCoursesSummary();
+      setReloadNonce((n) => n + 1);
+    };
+    window.addEventListener("refreshCourses", handleRefresh);
+    return () => window.removeEventListener("refreshCourses", handleRefresh);
+  }, [user, loadMyCoursesSummary]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const loadServerCatalog = async () => {
+      setCatalogFetching(true);
+      setCatalogError("");
+      try {
+        const query = {
+          q: debouncedQuery,
+          category: filters.category,
+          level: filters.level,
+          price: filters.price,
+          sort,
+          page,
+          limit,
+        };
+        const result =
+          activeTab === "my-courses"
+            ? await fetchMyCourseCatalog(query, { signal: controller.signal })
+            : await fetchCourseCatalog(query, { signal: controller.signal });
+
+        if (cancelled) return;
+        if (result.pagination.totalPages > 0 && page > result.pagination.totalPages) {
+          setPage(result.pagination.totalPages);
+        }
+        if (activeTab === "my-courses") {
+          setMyCatalog(result);
+        } else {
+          setExploreCatalog(result);
+        }
+      } catch (error) {
+        if (cancelled || error?.name === "AbortError") return;
+        console.error("Error fetching courses:", error);
+        setCatalogError(error?.message || "Courses could not be loaded.");
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setCatalogFetching(false);
+        }
+      }
+    };
+
+    loadServerCatalog();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [user, activeTab, debouncedQuery, filters, sort, page, limit, reloadNonce]);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -267,19 +389,34 @@ const CoursesPage = () => {
     };
   }, []);
 
-  const availableCategories = useMemo(
-    () => [
+  const activeCatalog = activeTab === "my-courses" ? myCatalog : exploreCatalog;
+  const displayedCourses = activeCatalog.courses;
+  const pagination = activeCatalog.pagination;
+
+  const availableCategories = useMemo(() => {
+    if (activeCatalog.facets.categories.length > 0) return activeCatalog.facets.categories;
+    return [
       ...new Set(
-        exploreCourses.map((course) => normalizeCategory(course.category)).filter(Boolean),
+        displayedCourses.map((course) => normalizeCategory(course.category)).filter(Boolean),
       ),
-    ],
-    [exploreCourses],
-  );
-  const availableLevels = useMemo(
-    () => [...new Set(exploreCourses.map((course) => course.level).filter(Boolean))],
-    [exploreCourses],
-  );
+    ];
+  }, [activeCatalog.facets.categories, displayedCourses]);
+
+  const availableLevels = useMemo(() => {
+    if (activeCatalog.facets.levels.length > 0) return activeCatalog.facets.levels;
+    return [...new Set(displayedCourses.map((course) => course.level).filter(Boolean))];
+  }, [activeCatalog.facets.levels, displayedCourses]);
+
   const activeFilterCount = filters.category.length + filters.level.length + filters.price.length;
+  const hasActiveControls =
+    Boolean(debouncedQuery.trim()) || activeFilterCount > 0 || sort !== DEFAULT_CATALOG_SORT;
+
+  const handleTabChange = (nextTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    setPage(1);
+    setCatalogError("");
+  };
 
   const toggleFilter = (field, value) => {
     setFilters((current) => ({
@@ -288,32 +425,34 @@ const CoursesPage = () => {
         ? current[field].filter((item) => item !== value)
         : [...current[field], value],
     }));
+    setPage(1);
   };
 
-  const matchesControls = (course) => {
-    const query = searchQuery.trim().toLowerCase();
-    const matchesSearch = !query || course.title?.toLowerCase().includes(query);
-    const matchesCategory =
-      filters.category.length === 0 ||
-      filters.category.includes(normalizeCategory(course.category));
-    const matchesLevel = filters.level.length === 0 || filters.level.includes(course.level);
-    const priceType = isFreeCourse(course) ? "free" : "paid";
-    const matchesPrice = filters.price.length === 0 || filters.price.includes(priceType);
-    return matchesSearch && matchesCategory && matchesLevel && matchesPrice;
+  const clearFieldFilter = (field) => {
+    setFilters((current) => ({ ...current, [field]: [] }));
+    setPage(1);
   };
 
-  const filteredMyCourses = myCourses.filter(matchesControls);
-  const filteredExploreCourses = exploreCourses.filter(matchesControls);
+  const clearAllControls = () => {
+    setSearchQuery("");
+    setDebouncedQuery("");
+    setFilters({ category: [], level: [], price: [] });
+    setSort(DEFAULT_CATALOG_SORT);
+    setPage(1);
+  };
+
   const startedCount = myCourses.filter((course) => {
     const entry = user?.purchasedCourses?.find((item) => courseIdMatches(item, course.id));
     return entry?.progress?.completedLessons?.length > 0 || entry?.progress?.currentLesson != null;
   }).length;
 
   const refreshAfterEnrollment = async () => {
-    await loadCourses();
+    await loadMyCoursesSummary();
+    setReloadNonce((n) => n + 1);
     setShowEnrollPopup(false);
     setSelectedCourse(null);
     setActiveTab("my-courses");
+    setPage(1);
     window.dispatchEvent(new Event("refreshNotifications"));
   };
 
@@ -343,7 +482,8 @@ const CoursesPage = () => {
     try {
       setIsPurchasing(true);
       const token = localStorage.getItem("token");
-      const idempotencyKey = crypto.randomUUID();
+      const idempotencyKey = paymentIdempotencyKey;
+      if (!idempotencyKey) throw new Error("Payment session key is missing");
       const response = await fetch(`${API_BASE_URL}/api/payment/create-checkout-session`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -371,7 +511,8 @@ const CoursesPage = () => {
     try {
       setIsPurchasing(true);
       const token = localStorage.getItem("token");
-      const idempotencyKey = crypto.randomUUID();
+      const idempotencyKey = paymentIdempotencyKey;
+      if (!idempotencyKey) throw new Error("Payment session key is missing");
       const response = await fetch(`${API_BASE_URL}/api/payment/razorpay/create-order`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -461,7 +602,9 @@ const CoursesPage = () => {
   }
   if (loading) return <LoadingSpinner label="Loading courses" />;
 
-  const displayedCourses = activeTab === "my-courses" ? filteredMyCourses : filteredExploreCourses;
+  const activeSortLabel =
+    COURSE_SORT_OPTIONS.find((option) => option.value === sort)?.label || "Oldest first";
+  const pageNumbers = buildPageNumbers(pagination.page, pagination.totalPages);
 
   return (
     <>
@@ -499,14 +642,14 @@ const CoursesPage = () => {
                   <div className="flex rounded-xl bg-canvas-alt p-1">
                     <button
                       type="button"
-                      onClick={() => setActiveTab("my-courses")}
+                      onClick={() => handleTabChange("my-courses")}
                       className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition lg:flex-none ${activeTab === "my-courses" ? "bg-card text-[#3867D6] shadow-sm" : "text-muted hover:text-main"}`}
                     >
                       My Courses
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveTab("explore")}
+                      onClick={() => handleTabChange("explore")}
                       className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition lg:flex-none ${activeTab === "explore" ? "bg-card text-[#3867D6] shadow-sm" : "text-muted hover:text-main"}`}
                     >
                       Explore
@@ -588,9 +731,7 @@ const CoursesPage = () => {
                               <div className="flex flex-wrap gap-2">
                                 <FilterChoice
                                   active={filters.category.length === 0}
-                                  onClick={() =>
-                                    setFilters((current) => ({ ...current, category: [] }))
-                                  }
+                                  onClick={() => clearFieldFilter("category")}
                                 >
                                   All
                                 </FilterChoice>
@@ -612,9 +753,7 @@ const CoursesPage = () => {
                               <div className="flex flex-wrap gap-2">
                                 <FilterChoice
                                   active={filters.level.length === 0}
-                                  onClick={() =>
-                                    setFilters((current) => ({ ...current, level: [] }))
-                                  }
+                                  onClick={() => clearFieldFilter("level")}
                                 >
                                   Any level
                                 </FilterChoice>
@@ -636,9 +775,7 @@ const CoursesPage = () => {
                               <div className="flex flex-wrap gap-2">
                                 <FilterChoice
                                   active={filters.price.length === 0}
-                                  onClick={() =>
-                                    setFilters((current) => ({ ...current, price: [] }))
-                                  }
+                                  onClick={() => clearFieldFilter("price")}
                                 >
                                   Any price
                                 </FilterChoice>
@@ -657,7 +794,7 @@ const CoursesPage = () => {
                           <div className="mt-6 flex gap-3 border-t border-border pt-4">
                             <button
                               type="button"
-                              onClick={() => setFilters({ category: [], level: [], price: [] })}
+                              onClick={clearAllControls}
                               className="flex-1 rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-main hover:bg-canvas-alt"
                             >
                               Reset
@@ -696,7 +833,7 @@ const CoursesPage = () => {
                 ["Enrolled", myCourses.length, GraduationCap],
                 ["In progress", startedCount, Play],
                 ["Ready to start", Math.max(0, myCourses.length - startedCount), BookOpen],
-                ["Visible results", displayedCourses.length, LayoutGrid],
+                ["Visible results", pagination.total, LayoutGrid],
               ].map(([label, value, StatIcon]) => (
                 <div
                   key={label}
@@ -718,7 +855,7 @@ const CoursesPage = () => {
         </section>
 
         <section className="mx-auto max-w-[1500px] px-4 py-8 sm:px-6 lg:px-8">
-          <div className="mb-6 flex items-end justify-between gap-4">
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-2xl font-extrabold text-main">
                 {activeTab === "my-courses" ? "Continue learning" : "Explore Courses"}
@@ -729,12 +866,140 @@ const CoursesPage = () => {
                   : "Discover courses that match your next goal."}
               </p>
             </div>
-            <span className="text-sm font-semibold text-muted">
-              {displayedCourses.length} result{displayedCourses.length === 1 ? "" : "s"}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label htmlFor="course-catalog-sort" className="text-xs font-bold text-muted">
+                  Sort
+                </label>
+                <select
+                  id="course-catalog-sort"
+                  aria-label="Sort courses"
+                  value={sort}
+                  onChange={(event) => {
+                    setSort(event.target.value);
+                    setPage(1);
+                  }}
+                  className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-main outline-none transition focus:border-[#3867D6] focus:ring-2 focus:ring-[#3867D6]/20"
+                >
+                  {COURSE_SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className="text-sm font-semibold text-muted tabular-nums">
+                {pagination.total} result{pagination.total === 1 ? "" : "s"}
+              </span>
+            </div>
           </div>
 
-          {displayedCourses.length === 0 ? (
+          {hasActiveControls && (
+            <div
+              className="mb-6 flex flex-wrap items-center gap-2"
+              aria-label="Active course filters"
+            >
+              {debouncedQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setDebouncedQuery("");
+                    setPage(1);
+                  }}
+                  aria-label={`Remove search ${debouncedQuery.trim()}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#3867D6]/30 bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-[#3867D6] transition hover:bg-blue-500/20"
+                >
+                  <span>Search: &ldquo;{debouncedQuery.trim()}&rdquo;</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {filters.category.map((category) => (
+                <button
+                  key={`chip-cat-${category}`}
+                  type="button"
+                  onClick={() => toggleFilter("category", category)}
+                  aria-label={`Remove category ${category}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#3867D6]/30 bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-[#3867D6] transition hover:bg-blue-500/20"
+                >
+                  <span>Category: {category}</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ))}
+              {filters.level.map((level) => (
+                <button
+                  key={`chip-lvl-${level}`}
+                  type="button"
+                  onClick={() => toggleFilter("level", level)}
+                  aria-label={`Remove level ${level}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#3867D6]/30 bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-[#3867D6] transition hover:bg-blue-500/20"
+                >
+                  <span>Level: {level}</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ))}
+              {filters.price.map((price) => (
+                <button
+                  key={`chip-price-${price}`}
+                  type="button"
+                  onClick={() => toggleFilter("price", price)}
+                  aria-label={`Remove price ${price}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#3867D6]/30 bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-[#3867D6] transition hover:bg-blue-500/20"
+                >
+                  <span>Price: {price === "free" ? "Free" : "Paid"}</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ))}
+              {sort !== DEFAULT_CATALOG_SORT && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSort(DEFAULT_CATALOG_SORT);
+                    setPage(1);
+                  }}
+                  aria-label={`Reset sort ${activeSortLabel}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-semibold text-main transition hover:border-[#3867D6]/40"
+                >
+                  <span>Sort: {activeSortLabel}</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearAllControls}
+                className="ml-1 text-xs font-bold text-muted underline-offset-2 hover:text-main hover:underline"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
+
+          {catalogFetching && (
+            <p role="status" aria-live="polite" className="mb-4 text-xs font-semibold text-muted">
+              Updating course results...
+            </p>
+          )}
+
+          {catalogError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/5 px-6 py-12 text-center"
+            >
+              <AlertTriangle className="h-8 w-8 text-red-500" aria-hidden="true" />
+              <h3 className="mt-3 text-lg font-extrabold text-main">
+                Could not load course catalog
+              </h3>
+              <p className="mt-1 max-w-md text-sm text-muted">{catalogError}</p>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className={`${BLUE_BUTTON} mt-5`}
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
+          ) : displayedCourses.length === 0 ? (
             <div className="col-span-full flex w-full justify-center px-3 py-10 sm:px-6 sm:py-14">
               <div className="flex w-full max-w-2xl flex-col items-center rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center shadow-sm sm:px-10 sm:py-10">
                 {myCourses.length === 0 && activeTab === "my-courses" ? (
@@ -820,10 +1085,7 @@ const CoursesPage = () => {
                     </p>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setFilters({ category: [], level: [], price: [] });
-                      }}
+                      onClick={clearAllControls}
                       className={`${BLUE_BUTTON} mt-6`}
                     >
                       Clear controls
@@ -866,15 +1128,71 @@ const CoursesPage = () => {
                           : "Start Learning"
                         : "View enrollment"
                     }
-                    onAction={() =>
-                      enrolled
-                        ? navigate(`/learning/${course.id}`)
-                        : (setSelectedCourse(course), setShowEnrollPopup(true))
-                    }
+                    onAction={() => {
+                      if (enrolled) {
+                        navigate(`/learning/${course.id}`);
+                      } else {
+                        setPaymentIdempotencyKey(crypto.randomUUID());
+                        setSelectedCourse(course);
+                        setShowEnrollPopup(true);
+                      }
+                    }}
                   />
                 );
               })}
             </div>
+          )}
+
+          {!catalogError && pagination.totalPages > 1 && (
+            <nav
+              aria-label="Course catalog pagination"
+              className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6"
+            >
+              <p className="text-xs font-semibold text-muted tabular-nums">
+                Page {pagination.page} of {pagination.totalPages} · {pagination.total} course
+                {pagination.total === 1 ? "" : "s"}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={!pagination.hasPrevPage || catalogFetching}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Previous
+                </button>
+                {pageNumbers.map((pageNum) => {
+                  const isCurrent = pageNum === pagination.page;
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setPage(pageNum)}
+                      disabled={catalogFetching}
+                      aria-current={isCurrent ? "page" : undefined}
+                      aria-label={`Page ${pageNum}`}
+                      className={`h-8 min-w-8 rounded-lg border px-2.5 text-xs font-bold tabular-nums transition ${
+                        isCurrent
+                          ? "border-[#3867D6] bg-[#3867D6] text-white"
+                          : "border-border bg-card text-main hover:border-[#3867D6]/50"
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={!pagination.hasNextPage || catalogFetching}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </nav>
           )}
         </section>
 

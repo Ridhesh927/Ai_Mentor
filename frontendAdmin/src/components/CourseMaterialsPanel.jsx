@@ -290,7 +290,7 @@ function UploadZone({ courseId, onUploaded }) {
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      className={`rounded-2xl border-2 border-dashed transition-all p-6 flex flex-col items-center gap-3 text-center
+      className={`rounded-card border-2 border-dashed transition-all p-6 flex flex-col items-center gap-3 text-center
         ${dragOver ? "border-teal-400 bg-teal-500/5" : "border-border hover:border-teal-400/50 bg-canvas-alt/30"}`}
     >
       <Upload
@@ -456,7 +456,7 @@ export default function CourseMaterialsPanel({ courseId }) {
         </div>
       ) : materials.length === 0 ? (
         <div
-          className="text-center py-14 border-2 border-dashed border-border rounded-2xl bg-canvas-alt/50"
+          className="text-center py-14 border-2 border-dashed border-border rounded-card bg-canvas-alt/50"
           data-testid="materials-empty"
         >
           <FileText className="w-10 h-10 text-muted mx-auto mb-3 opacity-40" aria-hidden="true" />
@@ -465,7 +465,7 @@ export default function CourseMaterialsPanel({ courseId }) {
         </div>
       ) : (
         <div
-          className="rounded-2xl border border-border overflow-hidden"
+          className="rounded-card border border-border bg-card shadow-card overflow-hidden"
           data-testid="materials-table"
         >
           <table className="w-full text-left" aria-label="Course materials">

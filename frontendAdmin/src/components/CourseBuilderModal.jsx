@@ -54,7 +54,7 @@ export default function CourseBuilderModal({ course, onClose }) {
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="bg-card border border-border w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+      <div className="bg-card border border-border w-full max-w-4xl max-h-[90vh] flex flex-col rounded-card shadow-lg overflow-hidden animate-in zoom-in-95 duration-300">
         {/* Header */}
         <div className="p-6 border-b border-border flex items-center justify-between bg-canvas-alt">
           <div>
@@ -63,7 +63,7 @@ export default function CourseBuilderModal({ course, onClose }) {
           </div>
           <button
             onClick={onClose}
-            className="w-10 h-10 rounded-xl border border-border flex items-center justify-center hover:bg-red-500 hover:text-white transition-all"
+            className="w-10 h-10 rounded-control border border-border flex items-center justify-center hover:bg-red-500 hover:text-white transition-all"
             aria-label="Close course builder"
           >
             <X className="w-5 h-5" />
@@ -114,7 +114,7 @@ export default function CourseBuilderModal({ course, onClose }) {
               <button
                 onClick={handleGenerateAI}
                 disabled={generating || loading}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-semibold flex items-center gap-2 transition-all disabled:opacity-50"
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-control font-semibold flex items-center gap-2 transition-all disabled:opacity-50"
               >
                 {generating ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -128,7 +128,7 @@ export default function CourseBuilderModal({ course, onClose }) {
             {loading ? (
               <div className="text-center py-10 text-muted">Loading syllabus...</div>
             ) : modules.length === 0 ? (
-              <div className="text-center py-16 border-2 border-dashed border-border rounded-2xl bg-canvas-alt/50">
+              <div className="text-center py-16 border-2 border-dashed border-border rounded-card bg-canvas-alt/50">
                 <BookOpen className="w-12 h-12 text-muted mx-auto mb-3 opacity-50" />
                 <p className="text-main font-medium">No content added yet</p>
                 <p className="text-sm text-muted mt-1">
@@ -140,7 +140,7 @@ export default function CourseBuilderModal({ course, onClose }) {
                 {modules.map((mod, idx) => (
                   <div
                     key={mod.id || idx}
-                    className="border border-border rounded-2xl bg-card overflow-hidden"
+                    className="border border-border rounded-card bg-card shadow-card overflow-hidden"
                   >
                     <div className="px-5 py-4 bg-canvas-alt/50 border-b border-border font-bold text-main">
                       {mod.title}

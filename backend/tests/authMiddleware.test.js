@@ -373,8 +373,132 @@ test("getSessions returns only active sessions without exposing tokens or secret
   assert.equal(JSON.stringify(result.body).includes("raw-secret-should-never-leak"), false);
 });
 
+test("getSessions filters sessions by activeSince and includes equal timestamps", async () => {
+  const cutoff = "2026-12-01T12:00:00.000Z";
+  const req = {
+    query: { activeSince: cutoff },
+    sessionId: "sess-recent",
+    user: {
+      sessions: [
+        {
+          id: "sess-recent",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          lastActiveAt: "2026-12-01T13:00:00.000Z",
+          revokedAt: null,
+        },
+        {
+          id: "sess-equal",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          lastActiveAt: cutoff,
+          revokedAt: null,
+        },
+        {
+          id: "sess-old",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          lastActiveAt: "2026-12-01T11:00:00.000Z",
+          revokedAt: null,
+        },
+        {
+          id: "sess-missing",
+          createdAt: null,
+          lastActiveAt: null,
+          revokedAt: null,
+        },
+        {
+          id: "sess-revoked",
+          createdAt: "2026-12-01T14:00:00.000Z",
+          lastActiveAt: "2026-12-01T14:00:00.000Z",
+          revokedAt: "2026-12-01T15:00:00.000Z",
+        },
+      ],
+    },
+  };
+
+  const result = { statusCode: 200, body: undefined };
+  const res = {
+    status(code) {
+      result.statusCode = code;
+      return this;
+    },
+    json(body) {
+      result.body = body;
+      return this;
+    },
+  };
+
+  await getSessions(req, res);
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(
+    result.body.sessions.map((session) => session.id),
+    ["sess-recent", "sess-equal"],
+  );
+  assert.equal(result.body.sessions[0].isCurrent, true);
+});
+
+test("getSessions falls back to createdAt when lastActiveAt is missing", async () => {
+  const req = {
+    query: { activeSince: "2026-12-01T12:00:00.000Z" },
+    user: {
+      sessions: [
+        {
+          id: "sess-fallback",
+          createdAt: "2026-12-01T13:00:00.000Z",
+          lastActiveAt: null,
+          revokedAt: null,
+        },
+      ],
+    },
+  };
+
+  const result = { statusCode: 200, body: undefined };
+  const res = {
+    status(code) {
+      result.statusCode = code;
+      return this;
+    },
+    json(body) {
+      result.body = body;
+      return this;
+    },
+  };
+
+  await getSessions(req, res);
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.sessions.length, 1);
+  assert.equal(result.body.sessions[0].lastActiveAt, "2026-12-01T13:00:00.000Z");
+});
+
+test("getSessions rejects invalid or timezone-less activeSince values", async () => {
+  for (const activeSince of [
+    "not-a-date",
+    "2026-12-01T12:00:00",
+    "2026-02-30T12:00:00Z",
+    "2026-12-01T12:00:00+15:00",
+  ]) {
+    const req = { query: { activeSince }, user: { sessions: [] } };
+    const result = { statusCode: 200, body: undefined };
+    const res = {
+      status(code) {
+        result.statusCode = code;
+        return this;
+      },
+      json(body) {
+        result.body = body;
+        return this;
+      },
+    };
+
+    await getSessions(req, res);
+
+    assert.equal(result.statusCode, 400, `Expected HTTP 400 for ${activeSince}`);
+  }
+});
+
 test("revokeSession enforces ownership and returns 404 for another user's session", async () => {
   let saved = false;
+
   const req = {
     params: { sessionId: "other-users-session" },
     sessionId: "sess-1",

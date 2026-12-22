@@ -106,7 +106,7 @@ function SavedViewsBar({
               <form
                 key={view.id}
                 onSubmit={(e) => handleRenameSubmit(e, view.id)}
-                className="flex flex-wrap items-center gap-1.5 bg-card border border-teal-500 rounded-xl px-2 py-1 shadow-sm"
+                className="flex flex-wrap items-center gap-1.5 bg-card border border-teal-500 rounded-control px-2 py-1 shadow-sm"
               >
                 <label htmlFor={`rename-view-${view.id}`} className="sr-only">
                   Rename saved view {view.name}
@@ -129,12 +129,12 @@ function SavedViewsBar({
                   }}
                   placeholder="View name..."
                   aria-invalid={Boolean(renameError)}
-                  className="h-7 w-36 sm:w-44 px-2 rounded-lg bg-canvas border border-border text-xs font-medium text-main focus:border-teal-500 outline-none"
+                  className="h-7 w-36 sm:w-44 px-2 rounded-card bg-canvas border border-border text-xs font-medium text-main focus:border-teal-500 outline-none"
                 />
                 <button
                   type="submit"
                   aria-label={`Confirm rename for ${view.name}`}
-                  className="h-7 px-2 rounded-lg bg-teal-500 text-white text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
+                  className="h-7 px-2 rounded-card bg-teal-500 text-white text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
                 >
                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">Save</span>
@@ -143,7 +143,7 @@ function SavedViewsBar({
                   type="button"
                   onClick={cancelRenaming}
                   aria-label="Cancel rename"
-                  className="h-7 w-7 rounded-lg border border-border text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
+                  className="h-7 w-7 rounded-card border border-border text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -159,7 +159,7 @@ function SavedViewsBar({
           return (
             <div
               key={view.id}
-              className={`inline-flex items-center rounded-xl border transition-all ${
+              className={`inline-flex items-center rounded-control border transition-all ${
                 isActive
                   ? "border-teal-500 bg-teal-500/10 text-teal-600 dark:text-teal-400 shadow-xs"
                   : "border-border bg-card text-main hover:border-teal-500/40"
@@ -181,7 +181,7 @@ function SavedViewsBar({
                   onClick={() => startRenaming(view)}
                   aria-label={`Rename view ${view.name}`}
                   title={`Rename ${view.name}`}
-                  className="w-7 h-7 rounded-lg text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
+                  className="w-7 h-7 rounded-card text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
                 >
                   <Pencil className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -190,7 +190,7 @@ function SavedViewsBar({
                   onClick={() => onDeleteView(view.id)}
                   aria-label={`Delete view ${view.name}`}
                   title={`Delete ${view.name}`}
-                  className="w-7 h-7 rounded-lg text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors inline-flex items-center justify-center"
+                  className="w-7 h-7 rounded-card text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors inline-flex items-center justify-center"
                 >
                   <Trash2 className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -203,7 +203,7 @@ function SavedViewsBar({
       {isCreating ? (
         <form
           onSubmit={handleCreateSubmit}
-          className="flex flex-wrap items-center gap-1.5 bg-card border border-teal-500 rounded-xl px-2 py-1 shadow-sm w-full sm:w-auto"
+          className="flex flex-wrap items-center gap-1.5 bg-card border border-teal-500 rounded-control px-2 py-1 shadow-sm w-full sm:w-auto"
         >
           <label htmlFor="new-saved-view-name" className="sr-only">
             New saved view name
@@ -226,11 +226,11 @@ function SavedViewsBar({
             }}
             placeholder="Name this view..."
             aria-invalid={Boolean(createError)}
-            className="h-7 flex-1 sm:w-44 px-2 rounded-lg bg-canvas border border-border text-xs font-medium text-main focus:border-teal-500 outline-none"
+            className="h-7 flex-1 sm:w-44 px-2 rounded-card bg-canvas border border-border text-xs font-medium text-main focus:border-teal-500 outline-none"
           />
           <button
             type="submit"
-            className="h-7 px-2.5 rounded-lg bg-teal-500 text-white text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
+            className="h-7 px-2.5 rounded-card bg-teal-500 text-white text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1"
           >
             <Check className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Save</span>
@@ -239,7 +239,7 @@ function SavedViewsBar({
             type="button"
             onClick={closeCreateForm}
             aria-label="Cancel saving view"
-            className="h-7 w-7 rounded-lg border border-border text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
+            className="h-7 w-7 rounded-card border border-border text-muted hover:text-main hover:bg-canvas-alt transition-colors inline-flex items-center justify-center"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -256,7 +256,7 @@ function SavedViewsBar({
         <button
           type="button"
           onClick={openCreateForm}
-          className="h-8 px-3 rounded-xl border border-dashed border-teal-500/50 bg-teal-500/5 text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          className="h-8 px-3 rounded-control border border-dashed border-teal-500/50 bg-teal-500/5 text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Save View</span>

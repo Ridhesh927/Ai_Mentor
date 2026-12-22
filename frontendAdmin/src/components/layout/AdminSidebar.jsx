@@ -78,7 +78,7 @@ function AdminSidebar({
         <button
           onClick={onToggleCollapsed}
           className="hidden lg:flex absolute -right-5 top-8 w-10 h-10
-            bg-slate-900 border border-slate-800 rounded-xl
+            bg-slate-900 border border-slate-800 rounded-control
             items-center justify-center hover:bg-blue-500/20
             hover:border-blue-500/30 hover:text-blue-400
             transition-all shadow-xl z-[80]"
@@ -107,7 +107,7 @@ function AdminSidebar({
 
           <button
             onClick={onMobileClose}
-            className="lg:hidden ml-auto w-9 h-9 rounded-xl border
+            className="lg:hidden ml-auto w-9 h-9 rounded-control border
               border-slate-700 bg-slate-900/60 hover:bg-slate-800
               transition-colors"
             type="button"
@@ -139,7 +139,7 @@ function AdminSidebar({
                   }}
                   className={`
                     group relative w-full flex items-center gap-3
-                    px-3 py-2.5 rounded-xl text-sm font-medium
+                    px-3 py-2.5 rounded-control text-sm font-medium
                     transition-all duration-200
                     ${isCompact ? "justify-center" : "justify-start"}
                     ${
@@ -202,7 +202,7 @@ function AdminSidebar({
           {/* Super Admin Profile Card */}
           <div
             className={`flex items-center gap-3 p-3 bg-slate-900/60
-              rounded-xl border border-slate-800/50
+              rounded-control border border-slate-800/50
               ${isCompact ? "flex-col" : ""}`}
           >
             <div
@@ -239,7 +239,7 @@ function AdminSidebar({
             className={`
               w-full flex items-center gap-2
               ${isCompact ? "justify-center p-2.5" : "justify-center px-4 py-2.5"}
-              rounded-xl border border-slate-800
+              rounded-control border border-slate-800
               bg-slate-900/60
               hover:bg-red-500/10 hover:border-red-500/30
               text-slate-300 hover:text-red-400
@@ -264,8 +264,8 @@ function AdminSidebar({
           aria-labelledby="logout-title"
         >
           <div
-            className="bg-card border border-border/50
-            rounded-3xl shadow-2xl p-8 w-full max-w-sm text-center"
+            className="bg-card border border-border
+            rounded-card shadow-card p-6 w-full max-w-sm text-center"
           >
             <LogOut className="w-10 h-10 text-red-500 mx-auto mb-4" />
 
@@ -279,7 +279,7 @@ function AdminSidebar({
               <button
                 onClick={() => setShowLogoutConfirm(false)}
                 type="button"
-                className="flex-1 py-3 rounded-xl text-sm font-medium
+                className="flex-1 py-2.5 rounded-control text-sm font-medium
                   border border-border hover:bg-canvas-alt transition-all"
               >
                 Cancel
@@ -288,7 +288,7 @@ function AdminSidebar({
               <button
                 onClick={confirmLogout}
                 type="button"
-                className="flex-1 py-3 rounded-xl text-sm font-medium
+                className="flex-1 py-2.5 rounded-control text-sm font-medium
                   bg-red-500 text-white hover:bg-red-600 transition-all"
               >
                 Logout

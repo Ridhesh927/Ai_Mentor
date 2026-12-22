@@ -28,6 +28,7 @@ const originals = {
   userFindOne: User.findOne,
   userFindByPk: User.findByPk,
   courseFindByPk: Course.findByPk,
+  courseFindAll: Course.findAll,
   courseFindAndCountAll: Course.findAndCountAll,
   moduleFindAll: Module.findAll,
   lessonFindAll: Lesson.findAll,
@@ -126,6 +127,8 @@ before(async () => {
 
   Course.findByPk = async (id) => (Number(id) === COURSE_ID ? course : null);
 
+  Course.findAll = async () => [course];
+
   Course.findAndCountAll = async () => ({
     count: 1,
     rows: [course],
@@ -162,6 +165,7 @@ after(async () => {
   User.findOne = originals.userFindOne;
   User.findByPk = originals.userFindByPk;
   Course.findByPk = originals.courseFindByPk;
+  Course.findAll = originals.courseFindAll;
   Course.findAndCountAll = originals.courseFindAndCountAll;
   Module.findAll = originals.moduleFindAll;
   Lesson.findAll = originals.lessonFindAll;
