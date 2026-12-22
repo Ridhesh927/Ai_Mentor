@@ -22,3 +22,4 @@
   - `lesson-001`: 19121.3 ms (len=579)
   - `lesson-002`: 19080.8 ms (len=668)
   - `lesson-003`: 16162.0 ms (len=482)
+- Output format check: raw JSON start `0/6` for both models (plain text/Markdown/code fence; `lesson-003` triggered API-key refusal in both).
