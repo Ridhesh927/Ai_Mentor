@@ -17,15 +17,17 @@ def call_ollama(
     timeout: int = 180,
     num_ctx: int = 512,
     num_predict: int = 128,
+    json_mode: bool = False,
 ) -> tuple[str, float]:
-    payload = json.dumps(
-        {
-            "model": model,
-            "prompt": prompt,
-            "stream": False,
-            "options": {"num_ctx": num_ctx, "num_predict": num_predict},
-        }
-    ).encode("utf-8")
+    body_obj = {
+    "model": model,
+    "prompt": prompt,
+    "stream": False,
+    "options": {"num_ctx": num_ctx, "num_predict": num_predict},
+    }
+    if json_mode:
+        body_obj["format"] = "json"
+    payload = json.dumps(body_obj).encode("utf-8")
     req = urllib.request.Request(
         f"{host.rstrip('/')}/api/generate",
         data=payload,
@@ -47,6 +49,7 @@ def main() -> int:
     parser.add_argument("--num-ctx", type=int, default=512)
     parser.add_argument("--num-predict", type=int, default=128)
     parser.add_argument("--output", default=None, help="Optional JSONL path to write per-case results.")
+    parser.add_argument("--json-mode", action="store_true", help="Request Ollama JSON format output.")
     args = parser.parse_args()
 
     base = pathlib.Path("experiments/llm/datasets/evaluation")
@@ -80,6 +83,7 @@ def main() -> int:
                         timeout=args.timeout,
                         num_ctx=args.num_ctx,
                         num_predict=args.num_predict,
+                        json_mode=args.json_mode,
                     )
                     print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})", flush=True)
                     if out_fh is not None:
