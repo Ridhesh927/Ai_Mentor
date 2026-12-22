@@ -110,9 +110,7 @@ def test_get_audio_duration_custom_timeout(monkeypatch):
     [public_subtitles, utils_subtitles],
     ids=["public-entry-point", "utility-entry-point"],
 )
-def test_write_subtitles_creates_valid_vtt_and_srt(
-    monkeypatch, tmp_path, writer_module
-):
+def test_write_subtitles_creates_valid_vtt_and_srt(monkeypatch, tmp_path, writer_module):
     monkeypatch.setattr(writer_module, "get_audio_duration", lambda _: 20.0)
     out_base = str(tmp_path / "lesson")
     vtt_path, srt_path = writer_module.write_subtitles(
@@ -128,6 +126,7 @@ def test_write_subtitles_creates_valid_vtt_and_srt(
     assert "1\n00:00:00,000 --> 00:00:10,000" in srt
     assert "2\n00:00:10,000 --> 00:00:20,000" in srt
 
+
 @pytest.mark.parametrize(
     "seconds, expected_vtt, expected_srt",
     [
@@ -141,9 +140,7 @@ def test_write_subtitles_creates_valid_vtt_and_srt(
         (3600.0004, "01:00:00.000", "01:00:00,000"),
     ],
 )
-def test_timestamp_rounding_boundaries(
-    seconds, expected_vtt, expected_srt
-):
+def test_timestamp_rounding_boundaries(seconds, expected_vtt, expected_srt):
     assert _fmt(seconds, ".") == expected_vtt
     assert _fmt(seconds, ",") == expected_srt
 
@@ -298,9 +295,7 @@ def test_build_cues_falls_back_when_metadata_is_missing():
 
 
 def test_build_cues_falls_back_for_empty_timing_events():
-    assert build_cues("Hello there.", 5.0, []) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, []) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_rejects_malformed_word_event():
@@ -312,9 +307,7 @@ def test_build_cues_rejects_malformed_word_event():
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_clips_events_to_audio_duration():
@@ -326,9 +319,7 @@ def test_build_cues_clips_events_to_audio_duration():
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello", 4.0, events) == [
-        (3.5, 4.0, "Hello")
-    ]
+    assert build_cues("Hello", 4.0, events) == [(3.5, 4.0, "Hello")]
 
 
 def test_build_cues_respects_maximum_12_words_per_cue():
@@ -350,9 +341,7 @@ def test_build_cues_respects_maximum_12_words_per_cue():
     assert len(cues[1][2].split()) == 1
 
 
-def test_timed_vtt_and_srt_use_identical_cue_timestamps(
-    monkeypatch, tmp_path
-):
+def test_timed_vtt_and_srt_use_identical_cue_timestamps(monkeypatch, tmp_path):
     events = [
         {
             "type": "WordBoundary",
@@ -400,9 +389,7 @@ def test_timed_vtt_and_srt_use_identical_cue_timestamps(
         (0, 0),
     ],
 )
-def test_build_cues_falls_back_for_invalid_numeric_timing(
-    offset, event_duration
-):
+def test_build_cues_falls_back_for_invalid_numeric_timing(offset, event_duration):
     events = [
         {
             "type": "WordBoundary",
@@ -411,9 +398,7 @@ def test_build_cues_falls_back_for_invalid_numeric_timing(
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_falls_back_when_all_events_start_after_audio():
@@ -426,9 +411,7 @@ def test_build_cues_falls_back_when_all_events_start_after_audio():
         }
     ]
 
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_partial_timing_stream_keeps_the_entire_script():

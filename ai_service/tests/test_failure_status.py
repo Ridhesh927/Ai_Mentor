@@ -83,7 +83,9 @@ def test_failure_paths_update_status_cache_and_public_response(
         "create_avatar_video",
         AsyncMock(side_effect=RuntimeError(SENSITIVE_EXCEPTION)),
     )
-    monkeypatch.setattr(api, "get_celebrity_video", lambda _celebrity: str(tmp_path / "missing.mp4"))
+    monkeypatch.setattr(
+        api, "get_celebrity_video", lambda _celebrity: str(tmp_path / "missing.mp4")
+    )
     api.shutdown_failed_jobs.discard(job_id)
     api.generation_cache.clear()
     api.job_status[job_id] = {
@@ -183,9 +185,7 @@ def test_invalid_speech_settings_return_422(field, invalid_value):
     assert response.status_code == 422
 
 
-def test_successful_generation_reaches_ready_status(
-    tmp_path, monkeypatch
-):
+def test_successful_generation_reaches_ready_status(tmp_path, monkeypatch):
     job_id = "successful-generation"
 
     monkeypatch.setattr(lesson_pipeline, "BASE_DIR", str(tmp_path))
@@ -209,9 +209,7 @@ def test_successful_generation_reaches_ready_status(
 
     source_video = tmp_path / "source.mp4"
     source_video.write_bytes(b"test source")
-    monkeypatch.setattr(
-        api, "get_celebrity_video", lambda _celebrity: str(source_video)
-    )
+    monkeypatch.setattr(api, "get_celebrity_video", lambda _celebrity: str(source_video))
 
     async def fake_ffmpeg(command):
         Path(command[-1]).write_bytes(b"test video")
@@ -278,9 +276,7 @@ def test_disclosure_failure_prevents_video_delivery(tmp_path, monkeypatch):
 
     source_video = tmp_path / "source.mp4"
     source_video.write_bytes(b"test source")
-    monkeypatch.setattr(
-        api, "get_celebrity_video", lambda _celebrity: str(source_video)
-    )
+    monkeypatch.setattr(api, "get_celebrity_video", lambda _celebrity: str(source_video))
 
     async def fake_ffmpeg(command):
         Path(command[-1]).write_bytes(b"rendered video")
@@ -291,9 +287,7 @@ def test_disclosure_failure_prevents_video_delivery(tmp_path, monkeypatch):
     async def fail_disclosure(_video_path):
         raise RuntimeError("Watermark rendering failed")
 
-    monkeypatch.setattr(
-        api, "apply_ai_disclosure_watermark", fail_disclosure
-    )
+    monkeypatch.setattr(api, "apply_ai_disclosure_watermark", fail_disclosure)
 
     upload_called = False
 

@@ -34,7 +34,8 @@ def check_ffmpeg() -> None:
     try:
         subprocess.run(
             ["ffmpeg", "-version"],
-            check=True, timeout=10,
+            check=True,
+            timeout=10,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -45,9 +46,7 @@ def check_ffmpeg() -> None:
             "FFmpeg is not installed or not available in PATH. "
             "Install FFmpeg before starting the AI service."
         )
-        raise RuntimeError(
-            "FFmpeg is required to start the AI service but was not found in PATH."
-        )
+        raise RuntimeError("FFmpeg is required to start the AI service but was not found in PATH.")
     except subprocess.CalledProcessError as exc:
         logger.error(
             "FFmpeg availability check failed with exit code %s.",
@@ -101,21 +100,16 @@ async def generate_tts(
 def get_celebrity_video(celebrity_name: str, base_dir: str | None = None) -> str:
     """Select the valid video path for the requested celebrity, or fall back to modi."""
     effective_base = base_dir or BASE_DIR
-    input_video_dir = os.path.realpath(
-        os.path.join(effective_base, "backend", "input")
-    )
+    input_video_dir = os.path.realpath(os.path.join(effective_base, "backend", "input"))
 
     name = celebrity_name.strip().lower() if isinstance(celebrity_name, str) else ""
     if name not in ALLOWED_CELEBRITIES:
         name = "modi"
 
-    candidate = os.path.realpath(
-        os.path.join(input_video_dir, f"{name}.mp4")
-    )
+    candidate = os.path.realpath(os.path.join(input_video_dir, f"{name}.mp4"))
 
-    if (
-        os.path.commonpath([input_video_dir, candidate]) == input_video_dir
-        and os.path.isfile(candidate)
+    if os.path.commonpath([input_video_dir, candidate]) == input_video_dir and os.path.isfile(
+        candidate
     ):
         print(f"[INFO] Renderer source selected | source={name}", flush=True)
         return candidate
@@ -139,19 +133,59 @@ def build_landscape_video_filter() -> str:
 def build_avatar_normalization_args(input_video: str, output_path: str) -> list[str]:
     """Normalize a downloaded avatar video while preserving its own audio."""
     return [
-        "ffmpeg", "-y", "-i", input_video, "-filter_complex", build_landscape_video_filter(),
-        "-map", "[video]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", output_path,
+        "ffmpeg",
+        "-y",
+        "-i",
+        input_video,
+        "-filter_complex",
+        build_landscape_video_filter(),
+        "-map",
+        "[video]",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        output_path,
     ]
 
 
 def build_fallback_ffmpeg_args(input_video: str, audio_path: str, output_path: str) -> list[str]:
     """Create an uncropped 16:9 lesson video with a blurred background."""
     return [
-        "ffmpeg", "-y", "-stream_loop", "-1", "-i", input_video, "-i", audio_path,
-        "-filter_complex", build_landscape_video_filter(), "-map", "[video]", "-map", "1:a:0",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac",
-        "-movflags", "+faststart", "-shortest", output_path,
+        "ffmpeg",
+        "-y",
+        "-stream_loop",
+        "-1",
+        "-i",
+        input_video,
+        "-i",
+        audio_path,
+        "-filter_complex",
+        build_landscape_video_filter(),
+        "-map",
+        "[video]",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        output_path,
     ]
 
 
@@ -218,7 +252,12 @@ def probe_video_metadata(
             raise MediaProbeError("Invalid video metadata JSON from probe")
         streams = data.get("streams")
         # Fail explicitly if no video stream dict exists instead of returning fake zeroed metadata
-        if not streams or not isinstance(streams, list) or not isinstance(streams[0], dict) or not streams[0]:
+        if (
+            not streams
+            or not isinstance(streams, list)
+            or not isinstance(streams[0], dict)
+            or not streams[0]
+        ):
             raise MediaProbeError("No video streams found in probe output")
         stream = streams[0]
         return {
@@ -271,11 +310,7 @@ async def apply_ai_disclosure_watermark(video_path: str) -> None:
                     font_path = candidate
                     break
 
-        font = (
-            ImageFont.truetype(font_path, 28)
-            if font_path
-            else ImageFont.load_default()
-        )
+        font = ImageFont.truetype(font_path, 28) if font_path else ImageFont.load_default()
 
         draw.rounded_rectangle(
             (5, 5, 495, 65),
@@ -291,29 +326,39 @@ async def apply_ai_disclosure_watermark(video_path: str) -> None:
         image.save(watermark_path)
 
         args = [
-            "ffmpeg", "-y",
-            "-i", video_path,
-            "-i", watermark_path,
+            "ffmpeg",
+            "-y",
+            "-i",
+            video_path,
+            "-i",
+            watermark_path,
             "-filter_complex",
             "[0:v:0][1:v:0]overlay=W-w-30:H-h-30:format=auto[marked]",
-            "-map", "[marked]",
-            "-map", "0:a?",
-            "-map_metadata", "0",
-            "-c:v", "libx264",
-            "-preset", "medium",
-            "-crf", "20",
-            "-pix_fmt", "yuv420p",
-            "-c:a", "aac",
-            "-movflags", "+faststart",
+            "-map",
+            "[marked]",
+            "-map",
+            "0:a?",
+            "-map_metadata",
+            "0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-movflags",
+            "+faststart",
             output_path,
         ]
 
         returncode, stderr = await run_ffmpeg_command(args)
 
         if returncode != 0 or not os.path.isfile(output_path):
-            raise RuntimeError(
-                f"AI disclosure watermark rendering failed: {stderr[-2000:]}"
-            )
+            raise RuntimeError(f"AI disclosure watermark rendering failed: {stderr[-2000:]}")
 
         os.replace(output_path, video_path)
         logger.info("AI disclosure watermark applied to generated video.")

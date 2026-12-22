@@ -54,9 +54,7 @@ def generate_groq_content(
             {"role": "system", "content": system_instruction},
             {"role": "user", "content": serialize_user_data(user_data)},
         ],
-        "temperature": (
-            GROQ_DEFAULT_TEMPERATURE if temperature is None else temperature
-        ),
+        "temperature": (GROQ_DEFAULT_TEMPERATURE if temperature is None else temperature),
         "max_tokens": kwargs.get("max_tokens") or GROQ_DEFAULT_MAX_TOKENS,
         "timeout": kwargs.get("timeout") or LLM_TIMEOUT_SECONDS,
     }

@@ -20,10 +20,28 @@ def test_fallback_command_creates_landscape_canvas_without_stretching():
 
 # Verify default probe behavior and confirm the 10.0s timeout is passed through
 def test_probe_video_metadata_returns_safe_normalized_values(monkeypatch):
-    payload = {"streams": [{"width": 1280, "height": 720, "codec_name": "h264", "avg_frame_rate": "30/1", "bit_rate": "1500000"}]}
-    mock_run = MagicMock(return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps(payload), stderr=""))
+    payload = {
+        "streams": [
+            {
+                "width": 1280,
+                "height": 720,
+                "codec_name": "h264",
+                "avg_frame_rate": "30/1",
+                "bit_rate": "1500000",
+            }
+        ]
+    }
+    mock_run = MagicMock(
+        return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps(payload), stderr="")
+    )
     monkeypatch.setattr(subprocess, "run", mock_run)
-    assert api.probe_video_metadata("video.mp4") == {"width": 1280, "height": 720, "codec": "h264", "frame_rate": "30/1", "bit_rate": 1500000}
+    assert api.probe_video_metadata("video.mp4") == {
+        "width": 1280,
+        "height": 720,
+        "codec": "h264",
+        "frame_rate": "30/1",
+        "bit_rate": 1500000,
+    }
     assert mock_run.call_args[1]["timeout"] == 10.0
 
 
@@ -79,12 +97,25 @@ def test_probe_video_metadata_empty_streams(monkeypatch):
 
 # Callers should be able to pass a custom timeout value
 def test_probe_video_metadata_custom_timeout(monkeypatch):
-    payload = {"streams": [{"width": 1920, "height": 1080, "codec_name": "h265", "avg_frame_rate": "60/1", "bit_rate": "3000000"}]}
-    mock_run = MagicMock(return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps(payload), stderr=""))
+    payload = {
+        "streams": [
+            {
+                "width": 1920,
+                "height": 1080,
+                "codec_name": "h265",
+                "avg_frame_rate": "60/1",
+                "bit_rate": "3000000",
+            }
+        ]
+    }
+    mock_run = MagicMock(
+        return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps(payload), stderr="")
+    )
     monkeypatch.setattr(subprocess, "run", mock_run)
     meta = api.probe_video_metadata("video.mp4", timeout=4.0)
     assert meta["width"] == 1920
     assert mock_run.call_args[1]["timeout"] == 4.0
+
 
 def test_avatar_normalization_preserves_audio_and_uses_landscape_filter():
     args = api.build_avatar_normalization_args("avatar-source.mp4", "lesson.mp4")
@@ -96,6 +127,7 @@ def test_avatar_normalization_preserves_audio_and_uses_landscape_filter():
     assert "-stream_loop" not in args
     assert args[args.index("-c:v") + 1] == "libx264"
     assert args[args.index("-movflags") + 1] == "+faststart"
+
 
 @pytest.mark.asyncio
 async def test_run_ffmpeg_command_returns_success_with_empty_diagnostics(monkeypatch):
@@ -144,9 +176,7 @@ async def test_run_ffmpeg_command_tolerates_missing_stderr(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ai_disclosure_watermark_renders_and_replaces_original(
-    tmp_path, monkeypatch
-):
+async def test_ai_disclosure_watermark_renders_and_replaces_original(tmp_path, monkeypatch):
     from pathlib import Path
     from PIL import Image
     from backend.services import media_processor
@@ -185,9 +215,7 @@ async def test_ai_disclosure_watermark_renders_and_replaces_original(
 
 
 @pytest.mark.asyncio
-async def test_ai_disclosure_watermark_failure_removes_undisclosed_video(
-    tmp_path, monkeypatch
-):
+async def test_ai_disclosure_watermark_failure_removes_undisclosed_video(tmp_path, monkeypatch):
     from pathlib import Path
     from backend.services import media_processor
 

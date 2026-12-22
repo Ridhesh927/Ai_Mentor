@@ -304,6 +304,15 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install Ruff
+        run: python -m pip install ruff==0.17.6
+
+      - name: Check Python lint
+        run: python -m ruff check ai_service
+
+      - name: Check Python formatting (Ruff)
+        run: python -m ruff format --check ai_service
+
       - name: Configure PostgreSQL for AI integration tests
         shell: bash
         env:

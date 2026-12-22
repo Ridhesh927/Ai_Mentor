@@ -26,6 +26,6 @@ def get_transcript(
         min_length=6,
         max_length=200,
         pattern=r"^[\w-]+\.txt$",
-    )
+    ),
 ):
     return get_transcript_content(BASE_DIR, filename)

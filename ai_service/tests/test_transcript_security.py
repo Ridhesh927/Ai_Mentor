@@ -43,6 +43,8 @@ def test_get_transcript_content_returns_not_found_for_missing_file(tmp_path):
 def test_get_transcript_content_rejects_invalid_filename(tmp_path, filename):
     with pytest.raises(ValueError):
         get_transcript_content(str(tmp_path), filename)
+
+
 @pytest.fixture
 def transcript_client(tmp_path, monkeypatch):
     app = FastAPI()
@@ -56,9 +58,7 @@ def transcript_client(tmp_path, monkeypatch):
         yield client
 
 
-def test_transcript_endpoint_returns_valid_transcript(
-    transcript_client, tmp_path
-):
+def test_transcript_endpoint_returns_valid_transcript(transcript_client, tmp_path):
     filename = "python_basics_20261129_193000_12345678.txt"
     text_dir = tmp_path / "outputs" / "text"
     (text_dir / filename).write_text("Transcript content", encoding="utf-8")
