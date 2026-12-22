@@ -46,6 +46,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--num-ctx", type=int, default=512)
     parser.add_argument("--num-predict", type=int, default=128)
+    parser.add_argument("--output", default=None, help="Optional JSONL path to write per-case results.")
     args = parser.parse_args()
 
     base = pathlib.Path("experiments/llm/datasets/evaluation")
@@ -58,30 +59,85 @@ def main() -> int:
             print(err, flush=True)
         return 1
 
-    for f in files:
-        for line in f.read_text(encoding="utf-8-sig").splitlines():
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            prompt = json.dumps(rec["input"], ensure_ascii=False)
-            try:
-                out, ms = call_ollama(
-                    prompt,
-                    model=args.model,
-                    host=args.host,
-                    timeout=args.timeout,
-                    num_ctx=args.num_ctx,
-                    num_predict=args.num_predict,
-                )
-                print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})", flush=True)
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="ignore").strip()
-                print(f"{rec['id']}: ollama_http_error status={exc.code} detail={detail}", flush=True)
-                return 2
-            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                print(f"{rec['id']}: ollama_error ({exc})", flush=True)
-                return 2
-    return 0
+    out_fh = None
+    if args.output:
+        out_path = pathlib.Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_fh = out_path.open("w", encoding="utf-8")
+
+    try:
+        for f in files:
+            for line in f.read_text(encoding="utf-8-sig").splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                prompt = json.dumps(rec["input"], ensure_ascii=False)
+                try:
+                    out, ms = call_ollama(
+                        prompt,
+                        model=args.model,
+                        host=args.host,
+                        timeout=args.timeout,
+                        num_ctx=args.num_ctx,
+                        num_predict=args.num_predict,
+                    )
+                    print(f"{rec['id']}: ok ({ms:.1f} ms, len={len(out)})", flush=True)
+                    if out_fh is not None:
+                        out_fh.write(
+                            json.dumps(
+                                {
+                                    "id": rec["id"],
+                                    "workflow": rec.get("workflow"),
+                                    "model": args.model,
+                                    "status": "ok",
+                                    "latency_ms": round(ms, 1),
+                                    "output_len": len(out),
+                                    "response": out,
+                                },
+                                ensure_ascii=False,
+                            )
+                            + "\n"
+                        )
+                except urllib.error.HTTPError as exc:
+                    detail = exc.read().decode("utf-8", errors="ignore").strip()
+                    print(f"{rec['id']}: ollama_http_error status={exc.code} detail={detail}", flush=True)
+                    if out_fh is not None:
+                        out_fh.write(
+                            json.dumps(
+                                {
+                                    "id": rec["id"],
+                                    "workflow": rec.get("workflow"),
+                                    "model": args.model,
+                                    "status": "ollama_http_error",
+                                    "http_status": exc.code,
+                                    "error": detail,
+                                },
+                                ensure_ascii=False,
+                            )
+                            + "\n"
+                        )
+                    return 2
+                except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                    print(f"{rec['id']}: ollama_error ({exc})", flush=True)
+                    if out_fh is not None:
+                        out_fh.write(
+                            json.dumps(
+                                {
+                                    "id": rec["id"],
+                                    "workflow": rec.get("workflow"),
+                                    "model": args.model,
+                                    "status": "ollama_error",
+                                    "error": str(exc),
+                                },
+                                ensure_ascii=False,
+                            )
+                            + "\n"
+                        )
+                    return 2
+        return 0
+    finally:
+        if out_fh is not None:
+            out_fh.close()
 
 
 if __name__ == "__main__":
