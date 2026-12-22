@@ -14,3 +14,8 @@
 ## Decision
 - Skip fine-tuning/QLoRA on CPU-only 7.85 GB hardware.
 - Next: enforce explicit schema keys in prompts and test `num_predict=256` in Phase 5.
+## Schema-Guided Prompt Check (`qwen2.5:3b`, `num_predict=256`, `--json-mode`)
+- Result: 6/6 valid JSON (`experiments/llm/results/qwen2.5-3b-schema.jsonl`), eliminating metadata echoing.
+- `summary-001..003`: `introduction` + `key_concepts` (8, 7, 8 items).
+- `lesson-001..002`: `script` returned, but word counts (26, 27) missed the 45-60 word target.
+- `lesson-003`: returned structured `error` refusal.

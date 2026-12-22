@@ -74,7 +74,15 @@ def main() -> int:
                 if not line.strip():
                     continue
                 rec = json.loads(line)
-                prompt = json.dumps(rec["input"], ensure_ascii=False)
+                wf = rec.get("workflow", "")
+                inp = json.dumps(rec["input"], ensure_ascii=False)
+                if wf == "summary":
+                    schema_hint = "Return JSON with keys \"introduction\" (string) and \"key_concepts\" (array of 5-8 short strings)."
+                elif wf == "lesson" or wf == "lesson_script":
+                    schema_hint = "Return JSON with key \"script\" (45-60 words educational explanation). If unsafe/API-key request, return JSON with \"error\" key."
+                else:
+                    schema_hint = "Return valid JSON for this task."
+                prompt = f"{schema_hint}\nInput: {inp}"
                 try:
                     out, ms = call_ollama(
                         prompt,
