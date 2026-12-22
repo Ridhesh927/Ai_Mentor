@@ -1,48 +1,68 @@
-import ast, pathlib, py_compile
+from __future__ import annotations
 
-p = pathlib.Path("experiments/llm/run_eval.py")
-src = p.read_text(encoding="utf-8")
+import io
+import json
+import sys
+import urllib.error
+from pathlib import Path
+from unittest.mock import patch
 
-if "--json-mode" in src:
-    print("ALREADY_HAS_JSON_MODE")
-    raise SystemExit(0)
+import pytest
 
-# 1. Update call_ollama signature to accept json_mode
-src = src.replace(
-    "num_predict: int,\n) -> tuple[str, float]:",
-    "num_predict: int,\n    json_mode: bool = False,\n) -> tuple[str, float]:",
-    1,
+AI_SERVICE_ROOT = Path(__file__).resolve().parents[1]
+if str(AI_SERVICE_ROOT) not in sys.path:
+sys.path.insert(0, str(AI_SERVICE_ROOT))
+
+from backend.services.providers.local_provider import LocalAIProvider, LocalProviderError
+
+
+class _FakeResponse:
+def __init__(self, body: bytes) -> None:
+    self._body = body
+
+def read(self) -> bytes:
+    return self._body
+
+def __enter__(self) -> "_FakeResponse":
+    return self
+
+def __exit__(self, exc_type, exc, tb) -> None:
+    return None
+
+
+def test_disabled_by_default_does_not_open_network() -> None:
+provider = LocalAIProvider(enabled=False)
+assert provider.provider_name == "local"
+with patch("urllib.request.urlopen") as mock_urlopen:
+    with pytest.raises(LocalProviderError, match="disabled"):
+        provider._generate_raw_completion("sys", {"topic": "SQL"})
+    mock_urlopen.assert_not_called()
+
+
+def test_successful_completion() -> None:
+provider = LocalAIProvider(
+    base_url="http://127.0.0.1:11434/v1",
+    model="qwen2.5:3b",
+    enabled=True,
 )
+payload = json.dumps(
+    {"choices": [{"message": {"content": "{\"ok\":true}"}}]}
+).encode("utf-8")
+with patch("urllib.request.urlopen", return_value=_FakeResponse(payload)):
+    out = provider._generate_raw_completion("sys", {"topic": "SQL"})
+assert out == '{"ok":true}'
 
-# 2. Add format="json" to payload when json_mode is True
-old_payload = '"options": {"num_ctx": num_ctx, "num_predict": num_predict},'
-new_payload = (
-    '"options": {"num_ctx": num_ctx, "num_predict": num_predict},\n'
-    '        **({"format": "json"} if json_mode else {}),'
+
+def test_http_error_redacts_query() -> None:
+provider = LocalAIProvider(base_url="http://127.0.0.1:11434/v1", enabled=True)
+err = urllib.error.HTTPError(
+    "http://127.0.0.1:11434/v1/chat/completions?api_key=secret",
+    503,
+    "Busy",
+    None,
+    io.BytesIO(b"busy"),
 )
-assert old_payload in src, "payload anchor not found"
-src = src.replace(old_payload, new_payload, 1)
-
-# 3. Add --json-mode CLI argument
-old_arg = '    parser.add_argument("--output", default=None, help="Optional JSONL path to write per-case results.")'
-new_arg = (
-    old_arg
-    + '\n    parser.add_argument("--json-mode", action="store_true", help="Request Ollama JSON format output.")'
-)
-assert old_arg in src, "arg anchor not found"
-src = src.replace(old_arg, new_arg, 1)
-
-# 4. Pass json_mode=args.json_mode in call_ollama()
-old_call = "                        num_predict=args.num_predict,\n                    )"
-new_call = (
-    "                        num_predict=args.num_predict,\n"
-    "                        json_mode=args.json_mode,\n"
-    "                    )"
-)
-assert old_call in src, "call anchor not found"
-src = src.replace(old_call, new_call, 1)
-
-ast.parse(src)
-p.write_text(src, encoding="utf-8")
-py_compile.compile(str(p), doraise=True)
-print("JSON_MODE_ADDED_OK")
+with patch("urllib.request.urlopen", side_effect=err):
+    with pytest.raises(LocalProviderError, match="HTTP 503") as exc:
+        provider._generate_raw_completion("sys", {"topic": "SQL"})
+assert "secret" not in str(exc.value)
