@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseCourseFilters, serializeCourseFilters } from "../utils/courseFiltersUrl";
+import {
+  DEFAULT_CATALOG_LIMIT,
+  DEFAULT_CATALOG_SORT,
+  parseCourseCatalogParams,
+  parseCourseFilters,
+  serializeCourseCatalogParams,
+  serializeCourseFilters,
+} from "../utils/courseFiltersUrl";
 
 describe("courseFiltersUrl", () => {
   it("parses valid tab, search query, category, level, and price", () => {
@@ -53,5 +60,49 @@ describe("courseFiltersUrl", () => {
     });
 
     expect(params.toString()).toBe("category=Web&price=free");
+  });
+
+  it("parses and serializes sort, page, and limit cleanly with safe defaults", () => {
+    const parsed = parseCourseCatalogParams(
+      new URLSearchParams("tab=explore&q=node&sort=PRICE_ASC&page=3&limit=24"),
+    );
+
+    expect(parsed).toEqual({
+      activeTab: "explore",
+      searchQuery: "node",
+      filters: { category: [], level: [], price: [] },
+      sort: "price_asc",
+      page: 3,
+      limit: 24,
+    });
+
+    const sanitized = parseCourseCatalogParams(
+      new URLSearchParams("sort=DROP_TABLE&page=-5&limit=999"),
+    );
+    expect(sanitized.sort).toBe(DEFAULT_CATALOG_SORT);
+    expect(sanitized.page).toBe(1);
+    expect(sanitized.limit).toBe(DEFAULT_CATALOG_LIMIT);
+
+    const cleanSerialized = serializeCourseCatalogParams({
+      activeTab: "explore",
+      searchQuery: "",
+      filters: { category: ["Web"], level: [], price: [] },
+      sort: DEFAULT_CATALOG_SORT,
+      page: 1,
+      limit: DEFAULT_CATALOG_LIMIT,
+    });
+    expect(cleanSerialized.toString()).toBe("category=Web");
+
+    const fullSerialized = serializeCourseCatalogParams({
+      activeTab: "my-courses",
+      searchQuery: "react",
+      filters: { category: ["Web"], level: ["Beginner"], price: ["free"] },
+      sort: "newest",
+      page: 2,
+      limit: 24,
+    });
+    expect(fullSerialized.toString()).toBe(
+      "tab=my-courses&q=react&category=Web&level=Beginner&price=free&sort=newest&page=2&limit=24",
+    );
   });
 });

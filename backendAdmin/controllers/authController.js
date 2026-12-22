@@ -21,7 +21,7 @@ export const registerAdmin = async (req, res) => {
     });
   }
 
-  const { name, email, password } = req.body;
+  const { name, email, password } = validation.data;
 
   try {
     const adminExists = await Admin.findOne({ where: { email } });
@@ -44,7 +44,7 @@ export const loginAdmin = async (req, res) => {
     });
   }
 
-  const { email, password } = req.body;
+  const { email, password } = validation.data;
 
   try {
     const admin = await Admin.findOne({ where: { email } });

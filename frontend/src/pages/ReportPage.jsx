@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { apiFetch as fetch } from "../lib/api";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useAuth } from "../context/AuthContext";
 import { Flag, Mail, Phone, FileText, Award, CheckCircle2, AlertCircle } from "lucide-react";
 import API_BASE_URL from "../lib/api";
 import FloatingAssistant from "../components/common/FloatingAssistant";
@@ -8,6 +9,20 @@ import LoadingSpinner from "../components/common/LoadingSpinner";
 import { getErrorMessage } from "../lib/errorHandling.js";
 
 const ReportPage = () => {
+  const { user } = useAuth();
+  const draftKey = user?.id ? `report-draft-${user.id}` : null;
+  return <ReportForm key={draftKey ?? "anonymous"} draftKey={draftKey} />;
+};
+
+const removeDraft = (key) => {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage can be blocked in private browsing.
+  }
+};
+
+const ReportForm = ({ draftKey }) => {
   const [form, setForm] = useState({
     email: "",
     phone: "",
@@ -17,6 +32,31 @@ const ReportPage = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [draftText, setDraftText] = useState(() => {
+    if (!draftKey) return "";
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey));
+      return typeof saved?.description === "string" && saved.description.trim()
+        ? saved.description
+        : "";
+    } catch {
+      return "";
+    }
+  });
+  const showDraftPrompt = Boolean(draftText);
+
+  useEffect(() => {
+    if (!draftKey || showDraftPrompt) return;
+    if (!form.description.trim()) {
+      removeDraft(draftKey);
+      return;
+    }
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ description: form.description }));
+    } catch {
+      // The form must stay usable when the browser disallows storage.
+    }
+  }, [draftKey, form.description, showDraftPrompt]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -41,9 +81,24 @@ const ReportPage = () => {
       errors.description = "Description must be at least 20 characters.";
     return errors;
   };
+  const handleRecoverDraft = () => {
+    setForm((prev) => ({
+      ...prev,
+      description: draftText,
+    }));
+    setDraftText("");
+  };
+
+  const handleDiscardDraft = () => {
+    if (draftKey) {
+      removeDraft(draftKey);
+    }
+    setDraftText("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (showDraftPrompt) return;
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
@@ -83,6 +138,10 @@ const ReportPage = () => {
       }
 
       setSuccess(true);
+      if (draftKey) {
+        removeDraft(draftKey);
+      }
+      setDraftText("");
       setForm({ email: "", phone: "", description: "" });
     } catch (err) {
       setError(getErrorMessage(err, "Failed to submit report. Please try again."));
@@ -155,6 +214,32 @@ const ReportPage = () => {
 
         {/* Form Card */}
         <div className="bg-card border border-border rounded-3xl p-8 shadow-sm">
+          {showDraftPrompt && (
+            <div className="mb-6 p-5 rounded-xl border border-teal-500/30 bg-teal-500/5">
+              <h3 className="font-bold text-main mb-2">Unsaved Draft Found</h3>
+              <p className="text-sm text-muted mb-4">
+                We found your previous report description. Would you like to recover it?
+              </p>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleRecoverDraft}
+                  className="px-4 py-2 rounded-lg bg-teal-500 text-white"
+                >
+                  Recover Draft
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="px-4 py-2 rounded-lg border border-border"
+                >
+                  Discard Draft
+                </button>
+              </div>
+            </div>
+          )}
           <form noValidate onSubmit={handleSubmit} className="space-y-6">
             {/* Email */}
             <div>
@@ -229,6 +314,7 @@ const ReportPage = () => {
               <div className="relative">
                 <FileText className="absolute left-4 top-4 w-4 h-4 text-muted pointer-events-none" />
                 <textarea
+                  disabled={showDraftPrompt}
                   name="description"
                   id="report-description"
                   required
@@ -267,7 +353,7 @@ const ReportPage = () => {
             {/* Submit */}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || showDraftPrompt}
               className="w-full py-4 bg-teal-500 text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-teal-600 disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2"
             >
               {submitting ? (

@@ -76,7 +76,7 @@ def compute_cache_key(data: LessonRequest) -> str:
             "preferences": (
                 data.preferences.model_dump(exclude_none=True)
                 if data.preferences
-                else None
+                else {}
             ),
         },
         sort_keys=True,

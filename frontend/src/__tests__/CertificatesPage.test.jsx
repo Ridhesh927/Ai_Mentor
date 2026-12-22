@@ -16,9 +16,12 @@ vi.mock("../components/common/LoadingSpinner", () => ({
   default: () => <div>Loading...</div>,
 }));
 
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ user: { id: 1, name: "Alex" } }),
-}));
+vi.mock("../context/AuthContext", () => {
+  const user = { id: 1, name: "Alex" };
+  return {
+    useAuth: () => ({ user }),
+  };
+});
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

@@ -1,6 +1,10 @@
 import { User, Course, CommunityPost, Report } from "../models/index.js";
 import { sequelize } from "../config/db.js";
 import { sendServerError } from "../utils/apiError.js";
+import { buildPaginationMeta, parseReportQuery } from "../utils/reportQuery.js";
+
+const COMMUNITY_REPORT_STATUSES = ["pending", "resolved", "rejected", "dismissed"];
+
 export const getAllEnrollments = async (req, res) => {
   try {
     const { type = "stats" } = req.query;
@@ -13,19 +17,44 @@ export const getAllEnrollments = async (req, res) => {
       let totalEnrollments = 0,
         totalRevenue = 0,
         activeUsersSet = new Set();
-      const now = new Date(),
-        activeThresholdDays = 7;
+
+      const now = new Date();
+      const activeThresholdDays = 7;
+      const activeThresholdMs = activeThresholdDays * 24 * 60 * 60 * 1000;
+
+      const isRecentActivity = (value) => {
+        if (!value) return false;
+
+        const activityTime = new Date(value).getTime();
+
+        return (
+          Number.isFinite(activityTime) &&
+          activityTime >= now.getTime() - activeThresholdMs &&
+          activityTime <= now.getTime()
+        );
+      };
+
       users.forEach((u) => {
         (u.purchasedCourses || []).forEach((c) => {
           totalEnrollments++;
           totalRevenue += coursePriceMap[c.courseId] || 0;
-          if (
-            c.progress?.lastWatched &&
-            (now - new Date(c.progress.lastWatched)) / (1000 * 60 * 60 * 24) <= activeThresholdDays
-          )
-            activeUsersSet.add(u.id);
+
+          if (!activeUsersSet.has(u.id)) {
+            const lessonData = c.progress?.lessonData || {};
+
+            const hasRecentCourseActivity = isRecentActivity(c.progress?.lastWatched);
+
+            const hasRecentLessonActivity = Object.values(lessonData).some((lesson) =>
+              isRecentActivity(lesson?.watchHistory?.lastWatched),
+            );
+
+            if (hasRecentCourseActivity || hasRecentLessonActivity) {
+              activeUsersSet.add(u.id);
+            }
+          }
         });
       });
+
       return res.json({
         success: true,
         data: {
@@ -140,9 +169,18 @@ export const getAllPayments = async (req, res) => {
 
 export const getAllReports = async (req, res) => {
   try {
-    const reports = await Report.findAll({
+    const parsed = parseReportQuery(req.query, COMMUNITY_REPORT_STATUSES);
+    if (!parsed.ok) {
+      return res.status(400).json({
+        success: false,
+        message: parsed.message,
+      });
+    }
+
+    const { count, rows } = await Report.findAndCountAll({
+      where: parsed.where,
       include: [
-        { model: User, as: "reporter", attributes: ["id", "name", "email"] },
+        { model: User, as: "reporter", attributes: ["id", "name"] },
         {
           model: CommunityPost,
           as: "post",
@@ -150,9 +188,24 @@ export const getAllReports = async (req, res) => {
           include: [{ model: User, as: "author", attributes: ["id", "name"] }],
         },
       ],
-      order: [["createdAt", "DESC"]],
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
+      ],
+      limit: parsed.limit,
+      offset: parsed.offset,
+      distinct: true,
     });
-    res.json({ success: true, data: reports });
+
+    res.json({
+      success: true,
+      data: rows,
+      pagination: buildPaginationMeta({
+        page: parsed.page,
+        limit: parsed.limit,
+        total: count,
+      }),
+    });
   } catch (error) {
     return sendServerError(req, res, error, "dataController.getAllReports");
   }

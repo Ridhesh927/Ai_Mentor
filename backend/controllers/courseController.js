@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import { Course, Module, Lesson, LessonContent } from "../models/modelAssociations.js";
 import { sequelize } from "../config/db.js";
 import { sendServerError, logServerError, dependencyFailure } from "../utils/apiError.js";
@@ -5,6 +6,13 @@ import { courseDuration } from "../utils/courseDuration.js";
 import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 import { AppError, ForbiddenError, NotFoundError, forwardError } from "../utils/error.js";
 import buildLogger from "../utils/logger.js";
+import {
+  COURSE_PRICE_OPTIONS,
+  COURSE_SORT_FIELDS,
+  DEFAULT_CATALOG_PAGE_SIZE,
+  MAX_CATALOG_PAGE_SIZE,
+  parseListQueryValues,
+} from "../schemas/courseSchema.js";
 
 const log = buildLogger("COURSE");
 
@@ -54,24 +62,247 @@ const formatCourse = (course) => ({
   isBookmarked: course.isBookmarked,
 });
 
+const SORT_ORDER_MAP = {
+  oldest: [
+    ["createdAt", "ASC"],
+    ["id", "ASC"],
+  ],
+  newest: [
+    ["createdAt", "DESC"],
+    ["id", "DESC"],
+  ],
+  title_asc: [
+    ["title", "ASC"],
+    ["id", "ASC"],
+  ],
+  title_desc: [
+    ["title", "DESC"],
+    ["id", "DESC"],
+  ],
+  price_asc: [
+    ["priceValue", "ASC"],
+    ["id", "ASC"],
+  ],
+  price_desc: [
+    ["priceValue", "DESC"],
+    ["id", "DESC"],
+  ],
+  popular: [
+    ["studentsCount", "DESC"],
+    ["id", "ASC"],
+  ],
+  rating: [
+    ["rating", "DESC"],
+    ["id", "ASC"],
+  ],
+};
+
+const normalizeCategoryName = (category) => (category === "Databases" ? "Database" : category);
+
+const expandCategoryVariants = (categories) => {
+  const expanded = new Set();
+  for (const category of categories) {
+    expanded.add(category);
+    if (category === "Database") expanded.add("Databases");
+    if (category === "Databases") expanded.add("Database");
+  }
+  return [...expanded];
+};
+
+const escapeLikePattern = (value) => value.replace(/[\\%_]/g, "\\$&");
+
+const getPositiveInt = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+const parseCatalogParams = (rawQuery = {}) => {
+  const isCatalogRequest = Boolean(
+    rawQuery.paginated === true ||
+    rawQuery.paginated === "true" ||
+    rawQuery.paginated === "1" ||
+    rawQuery.q !== undefined ||
+    rawQuery.category !== undefined ||
+    rawQuery.level !== undefined ||
+    rawQuery.price !== undefined ||
+    rawQuery.sort !== undefined,
+  );
+
+  const page = getPositiveInt(rawQuery.page, 1);
+  const rawLimit = getPositiveInt(
+    rawQuery.limit,
+    isCatalogRequest ? DEFAULT_CATALOG_PAGE_SIZE : 10,
+  );
+  const limit = Math.min(rawLimit, MAX_CATALOG_PAGE_SIZE);
+  const offset = (page - 1) * limit;
+
+  const q = typeof rawQuery.q === "string" ? rawQuery.q.trim().slice(0, 120) : "";
+  const category = (parseListQueryValues(rawQuery.category) || []).map(normalizeCategoryName);
+  const level = parseListQueryValues(rawQuery.level) || [];
+  const price = [
+    ...new Set((parseListQueryValues(rawQuery.price) || []).map((v) => v.toLowerCase())),
+  ].filter((v) => COURSE_PRICE_OPTIONS.includes(v));
+  const rawSort = typeof rawQuery.sort === "string" ? rawQuery.sort.trim().toLowerCase() : "";
+  const sort = COURSE_SORT_FIELDS.includes(rawSort) ? rawSort : "oldest";
+
+  return {
+    isCatalogRequest,
+    page,
+    limit,
+    offset,
+    q,
+    category,
+    level,
+    price,
+    sort,
+  };
+};
+
+const buildCatalogWhere = ({ baseWhere = {}, q, category, level, price }) => {
+  const where = { ...baseWhere, status: "published" };
+  const andConditions = [];
+
+  if (q) {
+    const pattern = `%${escapeLikePattern(q)}%`;
+    const searchOperator = sequelize?.getDialect?.() === "postgres" ? Op.iLike : Op.like;
+    andConditions.push({
+      [Op.or]: [
+        { title: { [searchOperator]: pattern } },
+        { category: { [searchOperator]: pattern } },
+      ],
+    });
+  }
+
+  if (category.length > 0) {
+    where.category = { [Op.in]: expandCategoryVariants(category) };
+  }
+
+  if (level.length > 0) {
+    where.level = { [Op.in]: level };
+  }
+
+  if (price.length === 1) {
+    if (price[0] === "free") {
+      andConditions.push({
+        [Op.or]: [{ priceValue: { [Op.lte]: 0 } }, { priceValue: null }],
+      });
+    } else if (price[0] === "paid") {
+      where.priceValue = { [Op.gt]: 0 };
+    }
+  }
+
+  if (andConditions.length > 0) {
+    where[Op.and] = andConditions;
+  }
+
+  return where;
+};
+
+const buildCatalogFacets = async (baseWhere = {}) => {
+  const facetRows = await Course.findAll({
+    where: { ...baseWhere, status: "published" },
+    attributes: ["category", "level"],
+    raw: true,
+  });
+
+  const categories = new Set();
+  const levels = new Set();
+  for (const row of Array.isArray(facetRows) ? facetRows : []) {
+    const cat = typeof row?.category === "string" ? normalizeCategoryName(row.category.trim()) : "";
+    const lvl = typeof row?.level === "string" ? row.level.trim() : "";
+    if (cat) categories.add(cat);
+    if (lvl) levels.add(lvl);
+  }
+
+  return {
+    categories: [...categories].sort((a, b) => a.localeCompare(b)),
+    levels: [...levels].sort((a, b) => a.localeCompare(b)),
+  };
+};
+
+const buildPaginationMeta = ({ page, limit, total }) => {
+  const totalCount = Number.isFinite(Number(total)) ? Number(total) : 0;
+  const totalPages = totalCount > 0 ? Math.ceil(totalCount / limit) : 0;
+  return {
+    page,
+    limit,
+    total: totalCount,
+    totalPages,
+    hasNextPage: totalPages > 0 && page < totalPages,
+    hasPrevPage: totalCount > 0 && page > 1,
+  };
+};
+
+const buildAppliedFilters = ({ q, category, level, price, sort }) => ({
+  q,
+  category,
+  level,
+  price,
+  sort,
+});
+
+const buildCatalogPayload = ({
+  courses = [],
+  page,
+  limit,
+  total = 0,
+  facets = { categories: [], levels: [] },
+  catalog,
+}) => ({
+  courses,
+  pagination: buildPaginationMeta({ page, limit, total }),
+  facets,
+  applied: buildAppliedFilters(catalog),
+});
+
+const formatMyCourse = (course) => ({
+  id: course.id,
+  title: course.title,
+  category: course.category,
+  level: course.level,
+  lessons: course.lessons,
+  lessonsCount: course.lessonsCount ?? parseLessonsCount(course.lessons),
+  image: course.image,
+  duration: courseDuration(course.modules),
+});
+
 const getCourses = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
+    const catalog = parseCatalogParams(req.validatedQuery ?? req.query ?? {});
 
-    const sanitizedPage = page > 0 ? page : 1;
-    const sanitizedLimit = limit > 0 ? limit : 10;
-    const offset = (sanitizedPage - 1) * sanitizedLimit;
+    if (!catalog.isCatalogRequest) {
+      const { rows } = await Course.findAndCountAll({
+        where: { status: "published" },
+        order: [["createdAt", "ASC"]],
+        limit: catalog.limit,
+        offset: catalog.offset,
+      });
 
-    const { rows } = await Course.findAndCountAll({
-      where: { status: "published" },
-      order: [["createdAt", "ASC"]],
-      limit: sanitizedLimit,
-      offset: offset,
-    });
+      // Preserve array response for existing unpaginated callers.
+      return res.json(rows.map(formatCourse));
+    }
 
-    // Directly return the mapped array so the frontend doesn't break
-    res.json(rows.map(formatCourse));
+    const where = buildCatalogWhere(catalog);
+    const [{ count, rows }, facets] = await Promise.all([
+      Course.findAndCountAll({
+        where,
+        order: SORT_ORDER_MAP[catalog.sort],
+        limit: catalog.limit,
+        offset: catalog.offset,
+      }),
+      buildCatalogFacets(),
+    ]);
+
+    return res.json(
+      buildCatalogPayload({
+        courses: rows.map(formatCourse),
+        page: catalog.page,
+        limit: catalog.limit,
+        total: count,
+        facets,
+        catalog,
+      }),
+    );
   } catch (error) {
     return forwardError(
       next,
@@ -125,43 +356,72 @@ const getCourseById = async (req, res, next) => {
 ========================= */
 const getMyCourses = async (req, res) => {
   try {
+    const catalog = parseCatalogParams(req.validatedQuery ?? req.query ?? {});
+
     if (!req.user) {
-      return res.json([]);
+      return catalog.isCatalogRequest
+        ? res.json(buildCatalogPayload({ page: catalog.page, limit: catalog.limit, catalog }))
+        : res.json([]);
     }
 
     const purchasedIds = req.user.purchasedCourses?.map((c) => String(c.courseId)) || [];
 
     if (purchasedIds.length === 0) {
-      return res.json([]);
+      return catalog.isCatalogRequest
+        ? res.json(buildCatalogPayload({ page: catalog.page, limit: catalog.limit, catalog }))
+        : res.json([]);
     }
 
-    const myCourses = await Course.findAll({
-      where: {
-        id: purchasedIds,
-        status: "published",
-      },
-      order: [["createdAt", "ASC"]],
-      include: [
-        {
-          model: Module,
-          as: "modules",
-          attributes: ["id"],
-          include: [{ model: Lesson, as: "lessons", attributes: ["id", "duration"] }],
+    if (!catalog.isCatalogRequest) {
+      const myCourses = await Course.findAll({
+        where: {
+          id: purchasedIds,
+          status: "published",
         },
-      ],
-    });
+        order: [["createdAt", "ASC"]],
+        include: [
+          {
+            model: Module,
+            as: "modules",
+            attributes: ["id"],
+            include: [{ model: Lesson, as: "lessons", attributes: ["id", "duration"] }],
+          },
+        ],
+      });
 
-    res.json(
-      myCourses.map((course) => ({
-        id: course.id,
-        title: course.title,
-        category: course.category,
-        level: course.level,
-        lessons: course.lessons,
-        lessonsCount: course.lessonsCount ?? parseLessonsCount(course.lessons),
-        image: course.image,
-        duration: courseDuration(course.modules),
-      })),
+      return res.json(myCourses.map(formatMyCourse));
+    }
+
+    const baseWhere = { id: purchasedIds };
+    const where = buildCatalogWhere({ ...catalog, baseWhere });
+    const [{ count, rows }, facets] = await Promise.all([
+      Course.findAndCountAll({
+        where,
+        order: SORT_ORDER_MAP[catalog.sort],
+        limit: catalog.limit,
+        offset: catalog.offset,
+        distinct: true,
+        include: [
+          {
+            model: Module,
+            as: "modules",
+            attributes: ["id"],
+            include: [{ model: Lesson, as: "lessons", attributes: ["id", "duration"] }],
+          },
+        ],
+      }),
+      buildCatalogFacets(baseWhere),
+    ]);
+
+    return res.json(
+      buildCatalogPayload({
+        courses: rows.map(formatMyCourse),
+        page: catalog.page,
+        limit: catalog.limit,
+        total: count,
+        facets,
+        catalog,
+      }),
     );
   } catch (error) {
     log.error({ err: error, requestId: req.id }, "My courses error");
@@ -258,18 +518,26 @@ const getCourseLearningData = async (req, res, next) => {
       }),
     );
 
-    let currentLesson = null;
-
-    for (const module of formattedModules) {
-      const firstLesson = module.lessons?.[0];
-      if (firstLesson) {
-        currentLesson = {
-          ...firstLesson,
-          module: module.title,
-        };
-        break;
-      }
-    }
+    const enrollment = req.user.purchasedCourses?.find(
+      (entry) => entry?.courseId != null && String(entry.courseId) === String(course.id),
+    );
+    const progress = enrollment?.progress;
+    const completedIds = new Set(
+      (Array.isArray(progress?.completedLessons) ? progress.completedLessons : [])
+        .filter((entry) => entry?.lessonId != null)
+        .map((entry) => String(entry.lessonId)),
+    );
+    const lessons = formattedModules.flatMap((module) =>
+      module.lessons.map((lesson) => ({ ...lesson, module: module.title })),
+    );
+    const savedId = progress?.currentLesson?.lessonId;
+    const savedLesson =
+      savedId == null ? null : lessons.find((lesson) => String(lesson.id) === String(savedId));
+    const currentLesson =
+      (savedLesson && !completedIds.has(String(savedLesson.id)) ? savedLesson : null) ??
+      lessons.find((lesson) => !completedIds.has(String(lesson.id))) ??
+      lessons.at(-1) ??
+      null;
 
     res.json({
       modules: formattedModules,
