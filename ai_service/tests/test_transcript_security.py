@@ -75,3 +75,100 @@ def test_transcript_endpoint_rejects_unsupported_extension(
     response = transcript_client.get("/transcript/lesson.pdf")
 
     assert response.status_code == 422
+
+
+def test_transcript_endpoint_returns_etag(transcript_client, tmp_path):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    (text_dir / filename).write_text("Transcript content", encoding="utf-8")
+
+    response = transcript_client.get(f"/transcript/{filename}")
+
+    assert response.status_code == 200
+    assert response.json() == {"content": "Transcript content"}
+    assert "ETag" in response.headers
+
+
+def test_transcript_endpoint_returns_304_for_matching_etag(
+    transcript_client, tmp_path
+):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    (text_dir / filename).write_text("Transcript content", encoding="utf-8")
+
+    first_response = transcript_client.get(f"/transcript/{filename}")
+    etag = first_response.headers["ETag"]
+
+    second_response = transcript_client.get(
+        f"/transcript/{filename}",
+        headers={"If-None-Match": etag},
+    )
+
+    assert second_response.status_code == 304
+    assert second_response.content == b""
+    assert second_response.headers["ETag"] == etag
+
+
+def test_transcript_endpoint_returns_new_etag_when_content_changes(
+    transcript_client, tmp_path
+):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    transcript_file = text_dir / filename
+
+    transcript_file.write_text("Original transcript", encoding="utf-8")
+    first_response = transcript_client.get(f"/transcript/{filename}")
+    first_etag = first_response.headers["ETag"]
+
+    transcript_file.write_text("Updated transcript", encoding="utf-8")
+    second_response = transcript_client.get(f"/transcript/{filename}")
+
+    assert second_response.status_code == 200
+    assert second_response.json() == {"content": "Updated transcript"}
+    assert second_response.headers["ETag"] != first_etag
+
+
+def test_missing_transcript_does_not_return_304(transcript_client):
+    response = transcript_client.get(
+        "/transcript/python_basics_20261129_193000_12345678.txt",
+        headers={"If-None-Match": "*"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"error": "Transcript not found"}
+    assert "ETag" not in response.headers
+
+
+def test_transcript_endpoint_accepts_weak_etag(
+    transcript_client, tmp_path
+):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    (text_dir / filename).write_text("Transcript content", encoding="utf-8")
+
+    first_response = transcript_client.get(f"/transcript/{filename}")
+    etag = first_response.headers["ETag"]
+
+    response = transcript_client.get(
+        f"/transcript/{filename}",
+        headers={"If-None-Match": f"W/{etag}"},
+    )
+
+    assert response.status_code == 304
+    assert response.content == b""
+
+
+def test_transcript_endpoint_accepts_wildcard_etag(
+    transcript_client, tmp_path
+):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    (text_dir / filename).write_text("Transcript content", encoding="utf-8")
+
+    response = transcript_client.get(
+        f"/transcript/{filename}",
+        headers={"If-None-Match": "*"},
+    )
+
+    assert response.status_code == 304
+    assert response.content == b""
