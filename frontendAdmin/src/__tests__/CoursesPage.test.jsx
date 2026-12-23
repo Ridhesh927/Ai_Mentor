@@ -82,7 +82,6 @@ describe("CoursesPage price filters", () => {
     expect(screen.queryAllByText("Paid Course")).toHaveLength(0);
   });
 
-
   it("shows only paid courses when Paid price type is selected", async () => {
     render(
       <MemoryRouter>
