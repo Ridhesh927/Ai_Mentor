@@ -3,6 +3,7 @@ import CaptionsGlyph from "./CaptionsGlyph";
 import GenerationFailure from "./GenerationFailure";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import useStudySessionTracker from "../hooks/studySessionTracker";
 import {
   Play,
   Pause,
@@ -46,20 +47,28 @@ export default function VideoPlayer({
   playbackBlocked = false,
 }) {
   const { t } = useTranslation();
+
+  // Study session tracking
+  const { startTracking, stopTracking } = useStudySessionTracker();
+
   const [media, setMedia] = useState({
     source: null,
     buffering: false,
     failed: false,
     buffered: 0,
   });
+
   const CAPTION_PREFERENCES_KEY = "ai-mentor-caption-preferences";
+
   const defaultCaptionPreferences = {
     fontSize: 100,
     fontFamily: "default",
     textColor: "#ffffff",
     backgroundOpacity: 75,
   };
+
   const [captions, setCaptions] = useState(true);
+
   const [captionPreferences, setCaptionPreferences] = useState(() => {
     try {
       return {
@@ -70,12 +79,18 @@ export default function VideoPlayer({
       return defaultCaptionPreferences;
     }
   });
+
   const [controls, setControls] = useState(true);
   const [rate, setRate] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
   useEffect(() => {
-    localStorage.setItem(CAPTION_PREFERENCES_KEY, JSON.stringify(captionPreferences));
+    localStorage.setItem(
+      CAPTION_PREFERENCES_KEY,
+      JSON.stringify(captionPreferences),
+    );
   }, [captionPreferences]);
+
   const captionFont =
     {
       default: "inherit",
@@ -83,73 +98,134 @@ export default function VideoPlayer({
       serif: "Georgia, 'Times New Roman', serif",
       mono: "Consolas, 'Courier New', monospace",
     }[captionPreferences.fontFamily] || "inherit";
+
   const captionStyle = {
     "--lw-caption-scale": captionPreferences.fontSize / 100,
     "--lw-caption-font": captionFont,
     "--lw-caption-color": captionPreferences.textColor,
-    "--lw-caption-background-opacity": captionPreferences.backgroundOpacity / 100,
+    "--lw-caption-background-opacity":
+      captionPreferences.backgroundOpacity / 100,
   };
+
   const timer = useRef(null);
+
   const source = selectedCelebrity ? aiVideoUrl : null;
   const generating = !!isAIVideoLoading && !source;
   const failed = !!source && media.source === source && media.failed;
-  const buffering = !!source && media.source === source && media.buffering && !failed;
+  const buffering =
+    !!source && media.source === source && media.buffering && !failed;
+
   const showControls = controls || !isPlaying || buffering || settingsOpen;
+
   const position = Math.max(0, Math.min(100, progress || 0));
-  const buffered = media.source === source ? Math.max(position, media.buffered) : position;
+
+  const buffered =
+    media.source === source ? Math.max(position, media.buffered) : position;
+
   const reveal = () => {
     setControls(true);
     clearTimeout(timer.current);
+
     timer.current = setTimeout(() => {
-      if (!settingsOpen && !playerContainerRef.current?.contains(document.activeElement)) {
+      if (
+        !settingsOpen &&
+        !playerContainerRef.current?.contains(document.activeElement)
+      ) {
         setControls(false);
       }
     }, 2500);
   };
+
   const updateMedia = (values) =>
     setMedia((previous) => ({
       ...(previous.source === source
         ? previous
-        : { source, buffering: false, failed: false, buffered: 0 }),
+        : {
+            source,
+            buffering: false,
+            failed: false,
+            buffered: 0,
+          }),
       ...values,
     }));
+
   useEffect(() => () => clearTimeout(timer.current), []);
+
   useEffect(() => {
     const video = videoRef?.current;
+
     if (!video || !source) return undefined;
+
     let active = true;
+
     if (isPlaying && !playbackBlocked && !generating) {
       video.play()?.catch((error) => {
         if (!active) return;
+
         console.warn("Playback unavailable:", error);
         onPlaybackChange?.(false);
       });
-    } else video.pause();
+    } else {
+      video.pause();
+    }
+
     return () => {
       active = false;
     };
-  }, [isPlaying, source, videoRef, onPlaybackChange, playbackBlocked, generating]);
+  }, [
+    isPlaying,
+    source,
+    videoRef,
+    onPlaybackChange,
+    playbackBlocked,
+    generating,
+  ]);
+
   const seekTo = (seconds) => {
     const video = videoRef.current;
-    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0)
+      return;
+
     video.currentTime = Math.max(0, Math.min(video.duration, seconds));
+
     handleProgress?.();
     reveal();
   };
+
   const syncBuffered = (event) => {
     const video = event.currentTarget;
+
     if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+
     let end = 0;
+
     for (let i = 0; i < video.buffered.length; i++) {
-      if (video.buffered.start(i) <= video.currentTime) end = video.buffered.end(i);
+      if (video.buffered.start(i) <= video.currentTime) {
+        end = video.buffered.end(i);
+      }
     }
-    updateMedia({ buffered: Math.max(0, Math.min(100, (end / video.duration) * 100)) });
+
+    updateMedia({
+      buffered: Math.max(
+        0,
+        Math.min(100, (end / video.duration) * 100),
+      ),
+    });
   };
+
   const control = (label, action, icon, extra = {}) => (
-    <button type="button" aria-label={label} title={label} onClick={action} {...extra}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={action}
+      {...extra}
+    >
       {icon}
     </button>
   );
+
   return (
     <div
       ref={playerContainerRef}
@@ -160,8 +236,12 @@ export default function VideoPlayer({
       onPointerMove={reveal}
       onPointerDown={reveal}
       onMouseLeave={() => {
-        if (isPlaying && !playerContainerRef.current?.contains(document.activeElement))
+        if (
+          isPlaying &&
+          !playerContainerRef.current?.contains(document.activeElement)
+        ) {
           setControls(false);
+        }
       }}
       onBlurCapture={reveal}
       onFocusCapture={() => {
@@ -175,16 +255,37 @@ export default function VideoPlayer({
         preload="metadata"
         playsInline
         onClick={togglePlay}
-        onLoadStart={() => updateMedia({ buffering: !!source, failed: false, buffered: 0 })}
+        onLoadStart={() =>
+          updateMedia({
+            buffering: !!source,
+            failed: false,
+            buffered: 0,
+          })
+        }
         onEnded={(event) => {
+          // Stop tracking when the video ends
+          stopTracking();
+
           onPlaybackChange?.(false);
           onEnded?.(event);
         }}
         onPlay={() => {
-          if (playbackBlocked || generating) videoRef.current?.pause();
-          else onPlaybackChange?.(true);
+          if (playbackBlocked || generating) {
+            // Do not track blocked playback
+            stopTracking();
+            videoRef.current?.pause();
+          } else {
+            // Start tracking when video actually starts playing
+            startTracking();
+            onPlaybackChange?.(true);
+          }
         }}
-        onPause={() => onPlaybackChange?.(false)}
+        onPause={() => {
+          // Save accumulated study time when paused
+          stopTracking();
+
+          onPlaybackChange?.(false);
+        }}
         onTimeUpdate={handleProgress}
         onLoadedMetadata={(event) => {
           event.currentTarget.playbackRate = rate;
@@ -197,39 +298,67 @@ export default function VideoPlayer({
         onPlaying={() => updateMedia({ buffering: false })}
         onLoadedData={() => updateMedia({ buffering: false })}
         onError={() => {
+          // Stop tracking if video playback fails
+          stopTracking();
+
           if (!source) return;
-          updateMedia({ buffering: false, failed: true });
+
+          updateMedia({
+            buffering: false,
+            failed: true,
+          });
+
           onPlaybackChange?.(false);
         }}
       />
-      <GenerationFailure error={generationError} onRetry={onRetryGeneration} />
+
+      <GenerationFailure
+        error={generationError}
+        onRetry={onRetryGeneration}
+      />
+
       {(title || moduleTitle) && !generating && !failed && (
         <div className="lw-player-title" aria-hidden="true">
           {title && <strong>{title}</strong>}
           {moduleTitle && <span>{moduleTitle}</span>}
         </div>
       )}
-      {(!source || !isPlaying) && !generating && !failed && !buffering && !generationError && (
-        <div className={`lw-player-idle ${source ? "lw-player-idle--paused" : ""}`}>
-          <button
-            type="button"
-            className="lw-play-button"
-            onClick={togglePlay}
-            aria-label={t("learning.workspace.play")}
-            title={t("learning.workspace.play")}
+
+      {(!source || !isPlaying) &&
+        !generating &&
+        !failed &&
+        !buffering &&
+        !generationError && (
+          <div
+            className={`lw-player-idle ${
+              source ? "lw-player-idle--paused" : ""
+            }`}
           >
-            <Play size={30} fill="currentColor" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              className="lw-play-button"
+              onClick={togglePlay}
+              aria-label={t("learning.workspace.play")}
+              title={t("learning.workspace.play")}
+            >
+              <Play size={30} fill="currentColor" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
       {failed && (
         <div className="lw-player-placeholder" role="alert">
           <p>{t("learning.workspace.video_error")}</p>
+
           <button
             type="button"
             className="lw-player-retry"
             onClick={() => {
-              updateMedia({ failed: false, buffering: true });
+              updateMedia({
+                failed: false,
+                buffering: true,
+              });
+
               videoRef.current?.load();
             }}
           >
@@ -237,26 +366,48 @@ export default function VideoPlayer({
           </button>
         </div>
       )}
+
       {(generating || buffering) && (
         <div className="lw-player-loading" role="status">
-          <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" size={25} />
-          <p>{t(generating ? "learning.workspace.generating" : "learning.player.loading_video")}</p>
+          <LoaderCircle
+            className="motion-safe:animate-spin"
+            aria-hidden="true"
+            size={25}
+          />
+
+          <p>
+            {t(
+              generating
+                ? "learning.workspace.generating"
+                : "learning.player.loading_video",
+            )}
+          </p>
+
           {generating && onCancelGeneration && (
-            <button type="button" className="lw-cancel-generation" onClick={onCancelGeneration}>
+            <button
+              type="button"
+              className="lw-cancel-generation"
+              onClick={onCancelGeneration}
+            >
               {t("learning.workspace.cancel_generation")}
             </button>
           )}
         </div>
       )}
+
       {activeCaption && captions && !generating && !failed && (
         <div className="lw-player-caption" style={captionStyle}>
           {activeCaption}
         </div>
       )}
+
       {!!source && !failed && (
         <div
           className="lw-player-controls"
-          style={{ opacity: showControls ? 1 : 0, pointerEvents: showControls ? "auto" : "none" }}
+          style={{
+            opacity: showControls ? 1 : 0,
+            pointerEvents: showControls ? "auto" : "none",
+          }}
         >
           <input
             type="range"
@@ -265,40 +416,71 @@ export default function VideoPlayer({
             max={100}
             step={0.1}
             value={position}
-            style={{ "--lw-position": `${position}%`, "--lw-buffered": `${buffered}%` }}
+            style={{
+              "--lw-position": `${position}%`,
+              "--lw-buffered": `${buffered}%`,
+            }}
             aria-label={t("learning.workspace.seek")}
-            aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
+            aria-valuetext={`${formatTime(currentTime)} / ${formatTime(
+              duration,
+            )}`}
             onChange={(event) =>
-              seekTo((Number(event.target.value) / 100) * (videoRef.current?.duration || 0))
+              seekTo(
+                (Number(event.target.value) / 100) *
+                  (videoRef.current?.duration || 0),
+              )
             }
             data-shortcuts-ignore
           />
+
           <div className="lw-player-bottom">
             <div className="lw-player-left">
               {control(
-                t(isPlaying ? "learning.workspace.pause" : "learning.workspace.play_pause"),
+                t(
+                  isPlaying
+                    ? "learning.workspace.pause"
+                    : "learning.workspace.play_pause",
+                ),
                 togglePlay,
-                isPlaying ? <Pause size={20} /> : <Play size={20} />,
+                isPlaying ? (
+                  <Pause size={20} />
+                ) : (
+                  <Play size={20} />
+                ),
               )}
+
               {control(
                 t("learning.player.rewind"),
-                () => seekTo((videoRef.current?.currentTime || 0) - 10),
+                () =>
+                  seekTo((videoRef.current?.currentTime || 0) - 10),
                 <RotateCcw size={18} />,
                 { className: "lw-skip" },
               )}
+
               {control(
                 t("learning.player.forward"),
-                () => seekTo((videoRef.current?.currentTime || 0) + 10),
+                () =>
+                  seekTo((videoRef.current?.currentTime || 0) + 10),
                 <RotateCw size={18} />,
                 { className: "lw-skip" },
               )}
+
               <div className="lw-player-audio">
                 {control(
-                  t(isMuted ? "learning.workspace.unmute" : "learning.workspace.mute"),
+                  t(
+                    isMuted
+                      ? "learning.workspace.unmute"
+                      : "learning.workspace.mute",
+                  ),
                   toggleMute,
-                  isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />,
+                  isMuted || volume === 0 ? (
+                    <VolumeX size={18} />
+                  ) : (
+                    <Volume2 size={18} />
+                  ),
                   { "aria-pressed": !!isMuted },
                 )}
+
                 <input
                   type="range"
                   className="lw-player-volume"
@@ -306,16 +488,23 @@ export default function VideoPlayer({
                   max={1}
                   step={0.05}
                   value={isMuted ? 0 : volume}
-                  style={{ "--lw-position": `${(isMuted ? 0 : volume) * 100}%` }}
+                  style={{
+                    "--lw-position": `${
+                      (isMuted ? 0 : volume) * 100
+                    }%`,
+                  }}
                   onChange={handleVolumeChange}
                   aria-label={t("learning.workspace.volume")}
                   data-shortcuts-ignore
                 />
               </div>
+
               <span className="lw-player-time">
-                {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
+                {formatTime(currentTime)}{" "}
+                <span>/ {formatTime(duration)}</span>
               </span>
             </div>
+
             <div className="lw-player-right">
               <SpeedMenu
                 value={rate}
@@ -332,15 +521,23 @@ export default function VideoPlayer({
                 onCaptionPreferencesChange={setCaptionPreferences}
                 onChange={(next) => {
                   setRate(next);
-                  if (videoRef.current) videoRef.current.playbackRate = next;
+
+                  if (videoRef.current) {
+                    videoRef.current.playbackRate = next;
+                  }
                 }}
               />
+
               {control(
                 t("learning.workspace.captions"),
                 () => setCaptions((value) => !value),
                 <CaptionsGlyph active={captions} />,
-                { "aria-pressed": captions, className: "lw-captions-toggle" },
+                {
+                  "aria-pressed": captions,
+                  className: "lw-captions-toggle",
+                },
               )}
+
               {control(
                 t(
                   isFullscreen
@@ -348,7 +545,11 @@ export default function VideoPlayer({
                     : "learning.workspace.fullscreen",
                 ),
                 toggleFullscreen,
-                isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />,
+                isFullscreen ? (
+                  <Minimize size={19} />
+                ) : (
+                  <Maximize size={19} />
+                ),
               )}
             </div>
           </div>
