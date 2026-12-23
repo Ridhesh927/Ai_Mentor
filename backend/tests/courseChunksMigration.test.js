@@ -9,9 +9,7 @@ try {
 
 const { sequelize } = await import("../config/db.js");
 
-const hasDbConfig = Boolean(
-  process.env.NEON_DATABASE_URL || process.env.DB_NAME,
-);
+const hasDbConfig = Boolean(process.env.NEON_DATABASE_URL || process.env.DB_NAME);
 
 let ready = false;
 if (hasDbConfig) {
@@ -26,9 +24,7 @@ if (hasDbConfig) {
   }
 }
 
-const skip = ready
-  ? false
-  : "Needs PostgreSQL with pgvector and the CODE-07 migration applied";
+const skip = ready ? false : "Needs PostgreSQL with pgvector and the CODE-07 migration applied";
 
 const EMBEDDING = "array_fill(0.1::real, ARRAY[768])::vector";
 
@@ -137,7 +133,9 @@ test("CODE-07: deleting a material deletes its chunks", { skip }, async () => {
     const courseId = await createCourse(t);
     const materialId = await createMaterial(t, courseId);
     await createChunk(t, { courseId, materialId, sourceType: "material", sourceKey: materialId });
-    await sequelize.query(`DELETE FROM "CourseMaterials" WHERE "id" = '${materialId}';`, { transaction: t });
+    await sequelize.query(`DELETE FROM "CourseMaterials" WHERE "id" = '${materialId}';`, {
+      transaction: t,
+    });
     assert.equal(await countChunks(t, "courseId", courseId), 0);
   });
 });
@@ -157,18 +155,30 @@ test("CODE-07: deleting a course deletes its materials and chunks", { skip }, as
   });
 });
 
-test("CODE-07: deleting a lesson deletes its chunks and nulls the material lessonId", { skip }, async () => {
-  await withRollback(async (t) => {
-    const courseId = await createCourse(t);
-    const lessonId = await createLesson(t, courseId);
-    const materialId = await createMaterial(t, courseId, lessonId);
-    await createChunk(t, { courseId, lessonId, sourceType: "lesson_content", sourceKey: String(lessonId) });
-    await sequelize.query(`DELETE FROM "Lessons" WHERE "id" = ${lessonId};`, { transaction: t });
-    assert.equal(await countChunks(t, "lessonId", lessonId), 0);
-    const mat = await one(`SELECT "lessonId" FROM "CourseMaterials" WHERE "id" = '${materialId}';`, t);
-    assert.equal(mat.lessonId, null);
-  });
-});
+test(
+  "CODE-07: deleting a lesson deletes its chunks and nulls the material lessonId",
+  { skip },
+  async () => {
+    await withRollback(async (t) => {
+      const courseId = await createCourse(t);
+      const lessonId = await createLesson(t, courseId);
+      const materialId = await createMaterial(t, courseId, lessonId);
+      await createChunk(t, {
+        courseId,
+        lessonId,
+        sourceType: "lesson_content",
+        sourceKey: String(lessonId),
+      });
+      await sequelize.query(`DELETE FROM "Lessons" WHERE "id" = ${lessonId};`, { transaction: t });
+      assert.equal(await countChunks(t, "lessonId", lessonId), 0);
+      const mat = await one(
+        `SELECT "lessonId" FROM "CourseMaterials" WHERE "id" = '${materialId}';`,
+        t,
+      );
+      assert.equal(mat.lessonId, null);
+    });
+  },
+);
 
 test("CODE-07: embedding is vector(768), within the 2000 limit", { skip }, async () => {
   const row = await one(
@@ -177,7 +187,7 @@ test("CODE-07: embedding is vector(768), within the 2000 limit", { skip }, async
      WHERE attrelid = '"CourseChunks"'::regclass AND attname = 'embedding';`,
   );
   assert.equal(row.type, "vector(768)");
-assert.ok(768 <= 2000);
+  assert.ok(768 <= 2000);
 });
 
 test("CODE-07: HNSW cosine index exists on the embedding", { skip }, async () => {
