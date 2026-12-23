@@ -80,5 +80,3 @@ ai_service/.venv/
 
 # Update plan
 update.md
-
-experiments/llm/results/*.jsonl

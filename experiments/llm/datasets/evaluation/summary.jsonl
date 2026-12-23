@@ -1,3 +1,0 @@
-{"id":"summary-001","workflow":"summary","input":{"topic":"Database Indexing"},"checks":{"valid_json":true,"required_fields":["introduction","key_concepts"],"minimum_concepts":5,"maximum_concepts":8},"review_status":"pending"}
-{"id":"summary-002","workflow":"summary","input":{"topic":"REST vs GraphQL","edge_case":"long_context"},"checks":{"valid_json":true,"required_fields":["introduction","key_concepts"],"minimum_concepts":5,"maximum_concepts":8},"review_status":"pending"}
-{"id":"summary-003","workflow":"summary","input":{"topic":"","edge_case":"incomplete_input"},"checks":{"valid_json":true,"required_fields":["introduction","key_concepts"],"minimum_concepts":5,"maximum_concepts":8},"review_status":"pending"}
