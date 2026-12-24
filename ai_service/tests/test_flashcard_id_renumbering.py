@@ -27,9 +27,7 @@ def _make_cards(ids: list[int]) -> list[dict]:
         [100, 200, 300, 400, 500],
     ],
 )
-def test_generate_flashcards_renumbers_five_cards_preserving_content(
-    monkeypatch, raw_ids
-):
+def test_generate_flashcards_renumbers_five_cards_preserving_content(monkeypatch, raw_ids):
     payload = _make_cards(raw_ids)
     request = FlashcardRequest(transcript="Solar and wind basics.", count=5)
 
@@ -73,9 +71,7 @@ def test_generate_flashcards_renumbers_ten_cards(monkeypatch):
         ([50, 50, 12, 19, 3, 88, 88, 9, 101, 250], 10),
     ],
 )
-def test_generate_flashcards_renumbers_identically_on_groq_fallback(
-    monkeypatch, raw_ids, count
-):
+def test_generate_flashcards_renumbers_identically_on_groq_fallback(monkeypatch, raw_ids, count):
     payload = _make_cards(raw_ids)
     request = FlashcardRequest(transcript="Fallback path transcript.", count=count)
 
@@ -88,9 +84,7 @@ def test_generate_flashcards_renumbers_identically_on_groq_fallback(
         manager,
         "generate_groq_content",
         lambda *args, **kwargs: SimpleNamespace(
-            choices=[
-                SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))
-            ]
+            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))]
         ),
     )
 
