@@ -24,9 +24,7 @@ router
   );
 
 // GET current user's review (protected)
-router
-  .route("/my")
-  .get(protect, validate({ params: courseFeedbackParamsSchema }), getMyFeedback);
+router.route("/my").get(protect, validate({ params: courseFeedbackParamsSchema }), getMyFeedback);
 
 // POST / PUT — submit or update own review (protected)
 router
@@ -43,8 +41,6 @@ router
   );
 
 // DELETE own review (protected)
-router
-  .route("/")
-  .delete(protect, validate({ params: courseFeedbackParamsSchema }), deleteFeedback);
+router.route("/").delete(protect, validate({ params: courseFeedbackParamsSchema }), deleteFeedback);
 
 export default router;

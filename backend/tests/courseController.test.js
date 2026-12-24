@@ -16,12 +16,8 @@ const {
   MAX_REVIEW_LENGTH,
 } = await import("../schemas/courseSchema.js");
 const { default: CourseFeedback } = await import("../models/CourseFeedback.js");
-const {
-  submitFeedback,
-  getCourseFeedback,
-  getMyFeedback,
-  deleteFeedback,
-} = await import("../controllers/feedbackController.js");
+const { submitFeedback, getCourseFeedback, getMyFeedback, deleteFeedback } =
+  await import("../controllers/feedbackController.js");
 const { Op } = await import("sequelize");
 const validate = (await import("../middleware/validate.js")).default;
 const { protect, admin } = await import("../middleware/authMiddleware.js");

@@ -48,7 +48,11 @@ export const submitFeedback = async (req, res, next) => {
     const userId = req.user.id;
 
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      return forwardError(next, res, new BadRequestError("Rating must be an integer between 1 and 5"));
+      return forwardError(
+        next,
+        res,
+        new BadRequestError("Rating must be an integer between 1 and 5"),
+      );
     }
 
     if (review !== undefined && typeof review !== "string") {
