@@ -266,6 +266,8 @@ The middleware validates the token using the configured OAuth issuer, audience, 
 
 ### Authentication Error Responses
 
+For shared HTTP error conventions and response examples, see [Error conventions](error-conventions.md).
+
 | HTTP Status               | Description                                                                           |
 | ------------------------- | ------------------------------------------------------------------------------------- |
 | `401 Unauthorized`        | Missing, invalid, or expired access token                                             |

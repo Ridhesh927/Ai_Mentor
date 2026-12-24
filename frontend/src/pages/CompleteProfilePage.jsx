@@ -1,4 +1,5 @@
 import { apiFetch as fetch } from "../lib/api";
+import { Helmet } from "react-helmet-async";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -58,7 +59,14 @@ const ValidationItem = ({ label, met }) => (
 
 const CompleteProfilePage = () => {
   const { user, updateUser } = useAuth();
-  return <ProfileSteps key={user?.id ?? "new"} user={user} updateUser={updateUser} />;
+  return (
+    <>
+      <Helmet>
+        <title>Complete Your Profile | UptoSkills</title>
+      </Helmet>
+      <ProfileSteps key={user?.id ?? "new"} user={user} updateUser={updateUser} />
+    </>
+  );
 };
 
 function loadProgress(key) {

@@ -25,13 +25,10 @@ def write_subtitles(
     srt_path = out_base + ".srt"
 
     vtt_content = "WEBVTT\n\n" + "".join(
-        f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n{text}\n\n"
-        for start, end, text in cues
+        f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n{text}\n\n" for start, end, text in cues
     )
     srt_content = "".join(
-        f"{index}\n"
-        f"{_fmt(start, ',')} --> {_fmt(end, ',')}\n"
-        f"{text}\n\n"
+        f"{index}\n{_fmt(start, ',')} --> {_fmt(end, ',')}\n{text}\n\n"
         for index, (start, end, text) in enumerate(cues, 1)
     )
     _write_subtitle_pair(vtt_path, vtt_content, srt_path, srt_content)

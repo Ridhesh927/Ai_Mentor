@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
+  Bookmark,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -83,7 +84,16 @@ const FilterChoice = ({ active, children, onClick }) => (
   </button>
 );
 
-const ExploreCourseCard = ({ course, enrolled, progress, onAction, actionLabel }) => {
+const ExploreCourseCard = ({
+  course,
+  enrolled,
+  progress,
+  onAction,
+  actionLabel,
+  isSaved,
+  onToggleSave,
+  isSaving,
+}) => {
   const completedLessons = progress?.completedLessons?.length || 0;
   const lessonCount = Number.parseInt(course?.lessons, 10) || 0;
   const hasStarted = completedLessons > 0 || progress?.currentLesson != null;
@@ -100,6 +110,16 @@ const ExploreCourseCard = ({ course, enrolled, progress, onAction, actionLabel }
           loading="lazy"
         />
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/70 to-transparent" />
+        <button
+          type="button"
+          onClick={() => onToggleSave(course.id)}
+          disabled={isSaving}
+          aria-label={isSaved ? "Remove from saved courses" : "Save course"}
+          className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-xs font-bold text-slate-800 shadow-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Bookmark className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`} />
+          {isSaved ? "Saved" : "Save"}
+        </button>
         <div className="absolute bottom-3 left-3 flex items-center gap-2">
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
             {course.level || "All levels"}
@@ -218,6 +238,8 @@ const CoursesPage = () => {
   });
   const [exploreCatalog, setExploreCatalog] = useState(EMPTY_CATALOG_STATE);
   const [myCatalog, setMyCatalog] = useState(EMPTY_CATALOG_STATE);
+  const [savedCourseIds, setSavedCourseIds] = useState([]);
+  const [savingCourseId, setSavingCourseId] = useState(null);
   const [myCourses, setMyCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [catalogFetching, setCatalogFetching] = useState(false);
@@ -298,19 +320,64 @@ const CoursesPage = () => {
       const token = localStorage.getItem("token");
       if (!token) {
         setMyCourses([]);
+        setSavedCourseIds([]);
         return;
       }
-      const myResponse = await fetch(`${API_BASE_URL}/api/courses/my-courses`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+
+      const [myResponse, wishlistResponse] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/courses/my-courses`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_BASE_URL}/api/courses/wishlist`),
+      ]);
+
       if (myResponse.ok) {
         const data = await myResponse.json();
         setMyCourses(Array.isArray(data) ? data : data?.courses || []);
+      } else {
+        setMyCourses([]);
       }
-    } catch {
-      // Summary count/report list failure is non-fatal for catalog discovery.
+
+      const wishlistData = wishlistResponse.ok ? await wishlistResponse.json() : null;
+      setSavedCourseIds(
+        Array.isArray(wishlistData?.courses)
+          ? wishlistData.courses.map((course) => String(course.id))
+          : [],
+      );
+    } catch (error) {
+      console.error("Error fetching course summary or wishlist:", error);
+      toast.error("Courses could not be loaded.");
+    } finally {
+      setLoading(false);
     }
   }, []);
+
+  const handleToggleSave = async (courseId) => {
+    const isSaved = savedCourseIds.includes(String(courseId));
+
+    try {
+      setSavingCourseId(courseId);
+      const response = await fetch(`${API_BASE_URL}/api/courses/wishlist/${courseId}`, {
+        method: isSaved ? "DELETE" : "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not update saved course");
+      }
+
+      setSavedCourseIds((previousIds) =>
+        isSaved
+          ? previousIds.filter((id) => id !== String(courseId))
+          : [...previousIds, String(courseId)],
+      );
+      toast.success(isSaved ? "Course removed from saved courses" : "Course saved successfully");
+    } catch (error) {
+      console.error("Wishlist update failed:", error);
+      toast.error("Could not update saved course. Please try again.");
+    } finally {
+      setSavingCourseId(null);
+    }
+  };
 
   useEffect(() => {
     if (!user) return undefined;
@@ -1128,6 +1195,9 @@ const CoursesPage = () => {
                           : "Start Learning"
                         : "View enrollment"
                     }
+                    isSaved={savedCourseIds.includes(String(course.id))}
+                    onToggleSave={handleToggleSave}
+                    isSaving={savingCourseId === course.id}
                     onAction={() => {
                       if (enrolled) {
                         navigate(`/learning/${course.id}`);

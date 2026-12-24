@@ -26,7 +26,6 @@ def test_duplicate_options_are_rejected():
         )
 
 
-
 def test_blank_option_is_rejected():
     with pytest.raises(ValidationError):
         QuizQuestion(
@@ -89,18 +88,18 @@ def test_invalid_quiz_choices_trigger_retry():
         ]
     }
 
-    with patch.object(
-        manager,
-        "generate_gemini_content",
-        side_effect=[
-            SimpleNamespace(text=json.dumps(invalid_data)),
-            SimpleNamespace(text=json.dumps(valid_data)),
-        ],
-    ) as gemini, patch.object(manager, "generate_groq_content") as groq:
-
-        result = manager.generate_quiz(
-            QuizRequest(lesson="A lesson about planets.")
-        )
+    with (
+        patch.object(
+            manager,
+            "generate_gemini_content",
+            side_effect=[
+                SimpleNamespace(text=json.dumps(invalid_data)),
+                SimpleNamespace(text=json.dumps(valid_data)),
+            ],
+        ) as gemini,
+        patch.object(manager, "generate_groq_content") as groq,
+    ):
+        result = manager.generate_quiz(QuizRequest(lesson="A lesson about planets."))
 
     assert isinstance(result, QuizResponse)
     assert gemini.call_count == 2

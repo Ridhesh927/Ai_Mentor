@@ -74,9 +74,7 @@ def generate_gemini_chat_content(
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
-            http_options=types.HttpOptions(
-                timeout=LLM_TIMEOUT_SECONDS * 1000
-            ),
+            http_options=types.HttpOptions(timeout=LLM_TIMEOUT_SECONDS * 1000),
         ),
     )
 

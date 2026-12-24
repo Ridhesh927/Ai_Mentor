@@ -75,9 +75,7 @@ def test_get_model_config_accepts_custom_environment_value(monkeypatch):
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\t"])
-def test_get_model_config_uses_default_for_empty_or_whitespace_values(
-    monkeypatch, value
-):
+def test_get_model_config_uses_default_for_empty_or_whitespace_values(monkeypatch, value):
     config = import_config(monkeypatch)
     monkeypatch.setenv("TEST_MODEL", value)
 
@@ -194,9 +192,7 @@ def test_rag_validation_rules(monkeypatch, env_vars, expected_match):
         "YOUR_INTERNAL_AI_SERVICE_KEY",
     ],
 )
-def test_rag_rejects_missing_or_placeholder_service_key(
-    monkeypatch, service_key
-):
+def test_rag_rejects_missing_or_placeholder_service_key(monkeypatch, service_key):
     monkeypatch.setenv("RAG_ENABLED", "true")
     config = import_config(monkeypatch)
     config.AI_SERVICE_KEY = service_key

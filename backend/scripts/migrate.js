@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+﻿import { createRequire } from "node:module";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,6 +14,7 @@ const queryInterface = sequelize.getQueryInterface();
 const ownershipTable = "MigrationOwnership";
 
 const PGVECTOR_MIGRATION = "20261206190000-enable-pgvector-extension.cjs";
+const QUIZ_ATTEMPT_MIGRATION = "20261223190000-create-quiz-attempts.cjs";
 const MINIMUM_PGVECTOR_VERSION = "0.5.0";
 
 const baselineNames = [
@@ -29,6 +30,7 @@ export const rollbackMigrationNames = [
   "20261211000000-add-deleted-at-to-calendar-tasks.cjs",
   "20261214000000-align-shared-schema.cjs",
   "20261214010000-video-voice-key.cjs",
+  QUIZ_ATTEMPT_MIGRATION,
 ];
 
 /**
@@ -44,6 +46,7 @@ export function selectRollbackMigration(
   }
 
   const latest = [...executedMigrations].sort((a, b) => a.name.localeCompare(b.name)).at(-1);
+
   if (!eligibleNames.includes(latest.name)) {
     throw new Error(
       `Refusing to roll back: latest executed migration "${latest.name}" is not eligible for rollback.`,

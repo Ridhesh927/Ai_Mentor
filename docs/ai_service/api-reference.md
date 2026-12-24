@@ -1,6 +1,7 @@
 # FastAPI reference
 
 Read [service authentication](authentication.md) before calling these endpoints.
+For shared HTTP error responses and status-code conventions, see [Error conventions](error-conventions.md).
 
 ## Main API routes
 

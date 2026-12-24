@@ -21,6 +21,8 @@ Configure these environment variables:
 
 ### Error responses
 
+For shared HTTP status-code conventions and response examples, see [Error conventions](error-conventions.md).
+
 - `401`: Missing or invalid token.
 - `403`: Insufficient permissions.
 - `503`: OAuth authentication is not configured or provider is unavailable.

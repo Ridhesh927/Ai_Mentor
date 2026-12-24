@@ -1,4 +1,3 @@
-
 from backend.utils.logging_utils import configure_logging, log_event, short_error
 
 from backend.utils.subtitles import (

@@ -318,10 +318,18 @@ function CoursesPage() {
       result = result.filter((c) => selectedStatuses.includes(c.status || "Published"));
     }
 
-    if (selectedPriceTypes.includes("Paid")) {
+    if (selectedPriceTypes.length > 0) {
       result = result.filter((c) => {
         const price = Number(c.priceValue) || 0;
-        if (price === 0) return false;
+        const isFree = price === 0;
+
+        const matchesType =
+          (selectedPriceTypes.includes("Free") && isFree) ||
+          (selectedPriceTypes.includes("Paid") && !isFree);
+
+        if (!matchesType) return false;
+        if (isFree) return true;
+
         const meetsMin = minPrice === "" || price >= Number(minPrice);
         const meetsMax = maxPrice === "" || price <= Number(maxPrice);
         return meetsMin && meetsMax;

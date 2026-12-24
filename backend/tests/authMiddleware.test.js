@@ -7,7 +7,10 @@ process.env.NODE_ENV = "test";
 
 const { default: User } = await import("../models/User.js");
 const { admin, protect, optionalProtect } = await import("../middleware/authMiddleware.js");
-const { getSessions, revokeSession } = await import("../controllers/authController.js");
+const { getSessions, revokeSession, updateSessionAlias } =
+  await import("../controllers/authController.js");
+const { default: validate } = await import("../middleware/validate.js");
+const { updateSessionAliasSchema } = await import("../schemas/authSchema.js");
 const SECRET = "middleware-test-secret";
 const originalFindByPk = User.findByPk;
 const originalSecret = process.env.JWT_SECRET;
@@ -366,6 +369,7 @@ test("getSessions returns only active sessions without exposing tokens or secret
   assert.deepEqual(result.body.sessions[0], {
     id: "sess-1",
     deviceLabel: "Chrome on Windows",
+    alias: null,
     createdAt: "2026-12-01T10:00:00.000Z",
     lastActiveAt: "2026-12-01T12:00:00.000Z",
     isCurrent: true,
@@ -602,4 +606,251 @@ test("revokeSession revokes the current session and marks isCurrentSession true"
   assert.equal(result.body.revokedSessionId, "sess-1");
   assert.equal(result.body.isCurrentSession, true);
   assert.ok(req.user.sessions[0].revokedAt);
+});
+
+const invokeAliasPipeline = async ({ params = { sessionId: "sess-1" }, body, user, sessionId }) => {
+  const req = { params, body, user, sessionId, headers: {} };
+  const result = { statusCode: 200, body: undefined, nextCalls: 0 };
+  let forwardedError = null;
+  const res = {
+    status(code) {
+      result.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      result.body = payload;
+      return this;
+    },
+  };
+
+  const validationMiddleware = validate(updateSessionAliasSchema);
+  await validationMiddleware(req, res, () => {
+    result.nextCalls += 1;
+  });
+
+  if (result.nextCalls === 1) {
+    await updateSessionAlias(req, res, (err) => {
+      forwardedError = err;
+    });
+  }
+
+  return { req, result, forwardedError };
+};
+
+test("updateSessionAlias sets a new alias, preserves metadata, leaves other sessions unchanged, and omits secrets", async () => {
+  let savedFields = null;
+  const otherSession = {
+    id: "sess-2",
+    deviceLabel: "Safari on iOS",
+    alias: "Phone",
+    createdAt: "2026-12-19T10:00:00.000Z",
+    lastActiveAt: "2026-12-20T10:00:00.000Z",
+    revokedAt: null,
+  };
+  const user = {
+    id: "user-1",
+    sessions: [
+      {
+        id: "sess-1",
+        deviceLabel: "Chrome on Windows",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        lastActiveAt: "2026-12-23T08:00:00.000Z",
+        revokedAt: null,
+        ip: "127.0.0.1",
+        token: "secret-session-token",
+      },
+      otherSession,
+    ],
+    save: async (opts) => {
+      savedFields = opts;
+    },
+  };
+
+  const { result, forwardedError } = await invokeAliasPipeline({
+    params: { sessionId: "sess-1" },
+    body: { alias: "Personal Laptop" },
+    user,
+    sessionId: "sess-1",
+  });
+
+  assert.equal(forwardedError, null);
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(savedFields, { fields: ["sessions"] });
+  assert.deepEqual(result.body.session, {
+    id: "sess-1",
+    deviceLabel: "Chrome on Windows",
+    alias: "Personal Laptop",
+    createdAt: "2026-12-20T10:00:00.000Z",
+    lastActiveAt: "2026-12-23T08:00:00.000Z",
+    isCurrent: true,
+  });
+  assert.equal(JSON.stringify(result.body).includes("secret-session-token"), false);
+  assert.equal(user.sessions[0].ip, "127.0.0.1");
+  assert.equal(user.sessions[0].revokedAt, null);
+  assert.deepEqual(user.sessions[1], otherSession);
+
+  // Verify GET /sessions includes the saved alias
+  const getRes = { statusCode: 200, body: undefined };
+  await getSessions(
+    { user, sessionId: "sess-1" },
+    {
+      status(code) {
+        getRes.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        getRes.body = payload;
+        return this;
+      },
+    },
+  );
+  assert.equal(getRes.statusCode, 200);
+  assert.equal(getRes.body.sessions[0].alias, "Personal Laptop");
+  assert.equal(getRes.body.sessions[0].deviceLabel, "Chrome on Windows");
+});
+
+test("updateSessionAlias updates an existing alias and supports Unicode", async () => {
+  const user = {
+    id: "user-1",
+    sessions: [
+      {
+        id: "sess-1",
+        deviceLabel: "Chrome on Windows",
+        alias: "Old Name",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        lastActiveAt: "2026-12-23T08:00:00.000Z",
+        revokedAt: null,
+      },
+    ],
+    save: async () => {},
+  };
+
+  const { result } = await invokeAliasPipeline({
+    params: { sessionId: "sess-1" },
+    body: { alias: "💻 仕事用ノートPC" },
+    user,
+    sessionId: "sess-1",
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.session.alias, "💻 仕事用ノートPC");
+  assert.equal(user.sessions[0].alias, "💻 仕事用ノートPC");
+});
+
+test("updateSessionAlias trims whitespace and accepts exactly 50 characters after trimming", async () => {
+  const fiftyChars = "a".repeat(50);
+  const user = {
+    id: "user-1",
+    sessions: [
+      {
+        id: "sess-1",
+        deviceLabel: "Chrome on Windows",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        lastActiveAt: "2026-12-23T08:00:00.000Z",
+        revokedAt: null,
+      },
+    ],
+    save: async () => {},
+  };
+
+  const { result } = await invokeAliasPipeline({
+    params: { sessionId: "sess-1" },
+    body: { alias: `   ${fiftyChars}   ` },
+    user,
+    sessionId: "sess-1",
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.session.alias, fiftyChars);
+  assert.equal(user.sessions[0].alias, fiftyChars);
+});
+
+test("updateSessionAlias clears an existing alias using null", async () => {
+  const user = {
+    id: "user-1",
+    sessions: [
+      {
+        id: "sess-1",
+        deviceLabel: "Chrome on Windows",
+        alias: "Personal Laptop",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        lastActiveAt: "2026-12-23T08:00:00.000Z",
+        revokedAt: null,
+      },
+    ],
+    save: async () => {},
+  };
+
+  const { result } = await invokeAliasPipeline({
+    params: { sessionId: "sess-1" },
+    body: { alias: null },
+    user,
+    sessionId: "sess-1",
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(user.sessions[0].alias, null);
+  assert.equal(result.body.session.alias, null);
+  assert.equal(result.body.session.deviceLabel, "Chrome on Windows");
+});
+
+test("updateSessionAlias rejects empty, whitespace-only, >50 char, and missing alias values", async () => {
+  for (const body of [
+    { alias: "" },
+    { alias: "     " },
+    { alias: `  ${"a".repeat(51)}  ` },
+    {},
+    undefined,
+  ]) {
+    let saved = false;
+    const user = {
+      id: "user-1",
+      sessions: [{ id: "sess-1", deviceLabel: "Chrome on Windows", revokedAt: null }],
+      save: async () => {
+        saved = true;
+      },
+    };
+
+    const { result } = await invokeAliasPipeline({
+      params: { sessionId: "sess-1" },
+      body,
+      user,
+      sessionId: "sess-1",
+    });
+
+    assert.equal(result.statusCode, 400, `Expected 400 for body ${JSON.stringify(body)}`);
+    assert.equal(result.body.error.code, "VALIDATION_ERROR");
+    assert.equal(saved, false);
+  }
+});
+
+test("updateSessionAlias returns 404 for unknown, other user's, or revoked sessions", async () => {
+  for (const sessionId of ["unknown-session", "sess-revoked"]) {
+    let saved = false;
+    const user = {
+      id: "user-1",
+      sessions: [
+        { id: "sess-1", deviceLabel: "Chrome on Windows", revokedAt: null },
+        {
+          id: "sess-revoked",
+          deviceLabel: "Firefox on Linux",
+          revokedAt: "2026-12-22T10:00:00.000Z",
+        },
+      ],
+      save: async () => {
+        saved = true;
+      },
+    };
+
+    const { forwardedError } = await invokeAliasPipeline({
+      params: { sessionId },
+      body: { alias: "Work Laptop" },
+      user,
+      sessionId: "sess-1",
+    });
+
+    assert.equal(saved, false);
+    assert.equal(forwardedError?.statusCode, 404);
+    assert.equal(forwardedError?.message, "Session not found");
+  }
 });

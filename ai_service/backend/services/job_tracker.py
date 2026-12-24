@@ -19,6 +19,7 @@ job_lock = threading.Lock()
 shutdown_failed_jobs: set[str] = set()
 shutting_down: bool = False
 
+
 class JobStatusCache(TTLCache):
     """Keep active job statuses available while applying TTL to terminal jobs."""
 
@@ -74,9 +75,7 @@ def compute_cache_key(data: LessonRequest) -> str:
             "speech_rate": data.speech_rate,
             "speech_pitch": data.speech_pitch,
             "preferences": (
-                data.preferences.model_dump(exclude_none=True)
-                if data.preferences
-                else {}
+                data.preferences.model_dump(exclude_none=True) if data.preferences else {}
             ),
         },
         sort_keys=True,
@@ -114,9 +113,7 @@ def queue_job(base_filename: str, cache_key: str | None = None, force: bool = Fa
     status = {
         "status": "queued",
         "meta": {
-            "timestamps": {
-                "queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()
-            }
+            "timestamps": {"queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
         },
     }
     job_status.set_active(base_filename, status)
@@ -149,9 +146,9 @@ def init_job_processing(base_filename: str) -> None:
     if "timestamps" not in status["meta"]:
         status["meta"]["timestamps"] = {}
 
-    status["meta"]["timestamps"]["started_at"] = (
-        datetime.datetime.now(datetime.timezone.utc).isoformat()
-    )
+    status["meta"]["timestamps"]["started_at"] = datetime.datetime.now(
+        datetime.timezone.utc
+    ).isoformat()
 
     job_status.set_active(base_filename, status)
 
@@ -207,6 +204,7 @@ def mark_job_failed(
     finally:
         remove_failed_generation_cache(base_filename)
 
+
 def mark_job_ready(
     base_filename: str,
     cloudinary_url: str | None,
@@ -235,9 +233,7 @@ def mark_job_ready(
             for key, val in meta_info.items():
                 meta[key] = val
 
-            timestamps["completed_at"] = datetime.datetime.now(
-                datetime.timezone.utc
-            ).isoformat()
+            timestamps["completed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
             job_status.finish(base_filename)
 
@@ -255,9 +251,7 @@ def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
     if not isinstance(filename, str) or not re.fullmatch(r"[\w-]+\.txt", filename):
         raise ValueError("Invalid transcript filename")
 
-    transcript_dir = os.path.realpath(
-        os.path.join(base_dir, "outputs", "text")
-    )
+    transcript_dir = os.path.realpath(os.path.join(base_dir, "outputs", "text"))
     file_path = os.path.realpath(os.path.join(transcript_dir, filename))
 
     try:

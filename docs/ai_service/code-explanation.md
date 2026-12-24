@@ -58,6 +58,8 @@ The invalid request fails because:
 
 Invalid request data results in an HTTP `422 Unprocessable Entity` validation response.
 
+For shared HTTP error conventions and response examples, see [Error conventions](error-conventions.md).
+
 ## AI Provider Handling
 
 The API uses two AI providers:
