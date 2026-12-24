@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import logging
@@ -102,9 +102,7 @@ def _is_retryable_error(error: Exception) -> bool:
 
     if isinstance(error, gemini_errors.APIError):
         status = getattr(error, "code", None)
-        return status == 429 or (
-            isinstance(status, int) and status >= 500
-        )
+        return status == 429 or (isinstance(status, int) and status >= 500)
 
     return False
 
@@ -117,10 +115,7 @@ def _is_unusable_response(error: Exception) -> bool:
 
     if isinstance(error, ValueError):
         message = str(error).lower()
-        return (
-            "returned an empty response" in message
-            or "generated lesson is empty" in message
-        )
+        return "returned an empty response" in message or "generated lesson is empty" in message
 
     return False
 
@@ -145,7 +140,7 @@ def _call_with_retry(
             if attempt == MAX_RETRIES - 1:
                 raise
 
-            delay = INITIAL_BACKOFF_SECONDS * (2 ** attempt)
+            delay = INITIAL_BACKOFF_SECONDS * (2**attempt)
 
             logger.warning(
                 "%s temporary failure; retry %s/%s in %.1f seconds: %s",
@@ -183,10 +178,7 @@ def generate_with_fallback(
             )
             raise
 
-        if not (
-            _is_retryable_error(gemini_error)
-            or _is_unusable_response(gemini_error)
-        ):
+        if not (_is_retryable_error(gemini_error) or _is_unusable_response(gemini_error)):
             logger.error(
                 "%s Gemini failed with a non-fallback error: %s",
                 task_name,

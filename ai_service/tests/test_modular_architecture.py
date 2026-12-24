@@ -1,7 +1,4 @@
-
 import asyncio
-import json
-import os
 
 import sys
 from pathlib import Path
@@ -250,6 +247,8 @@ def test_cloud_storage_handles_disabled_without_exception():
     with patch("cloudinary.uploader.upload", side_effect=Exception("Network error")):
         url = upload_video("local.mp4", "test_id")
         assert url is None
+
+
 def test_manager_generate_lesson_script_fallback():
     req = LessonRequest(course="CS", topic="Sorting")
 
@@ -267,6 +266,8 @@ def test_manager_generate_lesson_script_fallback():
 
         assert script == "Groq sorting lesson."
         assert prov == "groq"
+
+
 # -------------------------------------------------------------
 # 6. Main App Endpoints Integration Tests
 # -------------------------------------------------------------

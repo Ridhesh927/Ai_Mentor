@@ -173,7 +173,9 @@ class BaseAIProvider(ABC):
 
     # -------------------------------------------------------- template methods
 
-    def generate_lesson_script(self, data: LessonRequest, *, timeout: int | None = None) -> tuple[str, str, str]:
+    def generate_lesson_script(
+        self, data: LessonRequest, *, timeout: int | None = None
+    ) -> tuple[str, str, str]:
         """Generate lesson script text returning (script, provider, model)."""
         system_instruction = dedent(f"""
             {UNTRUSTED_INPUT_INSTRUCTION}
@@ -200,7 +202,9 @@ class BaseAIProvider(ABC):
         log_event("OK", f"{self.provider_name} lesson script generated")
         return text.replace("\n", " "), self.provider_name, self.model_name
 
-    def generate_syllabus(self, data: SyllabusRequest, *, timeout: int | None = None) -> dict[str, Any]:
+    def generate_syllabus(
+        self, data: SyllabusRequest, *, timeout: int | None = None
+    ) -> dict[str, Any]:
         """Generate structured course syllabus."""
         system_instruction = dedent(f"""
             {UNTRUSTED_INPUT_INSTRUCTION}
@@ -293,7 +297,9 @@ class BaseAIProvider(ABC):
 
         return validated_quiz
 
-    def generate_flashcards(self, data: FlashcardRequest, *, timeout: int | None = None) -> list[Flashcard]:
+    def generate_flashcards(
+        self, data: FlashcardRequest, *, timeout: int | None = None
+    ) -> list[Flashcard]:
         """Generate study flashcards from transcript."""
         system_instruction = dedent(f"""
             {UNTRUSTED_INPUT_INSTRUCTION}
@@ -331,7 +337,9 @@ class BaseAIProvider(ABC):
             for index, card in enumerate(cards, start=1)
         ]
 
-    def explain_code(self, data: ExplainCodeRequest, *, timeout: int | None = None) -> dict[str, Any]:
+    def explain_code(
+        self, data: ExplainCodeRequest, *, timeout: int | None = None
+    ) -> dict[str, Any]:
         """Analyze programming code with explanation, issues, and complexity."""
         task = CODE_MODE_INSTRUCTIONS[data.mode]
         system_instruction = dedent(f"""

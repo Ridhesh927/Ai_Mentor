@@ -1,4 +1,4 @@
-﻿import json
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -106,9 +106,7 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_fallback_to_groq(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = TimeoutError(
-            "Gemini unavailable"
-        )
+        mock_gemini.models.generate_content.side_effect = TimeoutError("Gemini unavailable")
 
         mock_groq.chat.completions.create.return_value.choices = [
             Mock(message=Mock(content='{"modules": []}'))
@@ -148,12 +146,8 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_total_provider_failure_returns_503(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = TimeoutError(
-            "Gemini unavailable"
-        )
-        mock_groq.chat.completions.create.side_effect = TimeoutError(
-            "Groq unavailable"
-        )
+        mock_gemini.models.generate_content.side_effect = TimeoutError("Gemini unavailable")
+        mock_groq.chat.completions.create.side_effect = TimeoutError("Groq unavailable")
 
         with self.assertRaises(HTTPException) as context:
             generate_syllabus(self.request)
@@ -164,9 +158,7 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_json_mode_and_modules_prompt_example(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = TimeoutError(
-            "Gemini unavailable"
-        )
+        mock_gemini.models.generate_content.side_effect = TimeoutError("Gemini unavailable")
         mock_groq.chat.completions.create.return_value.choices = [
             Mock(message=Mock(content=json.dumps(VALID_SYLLABUS)))
         ]

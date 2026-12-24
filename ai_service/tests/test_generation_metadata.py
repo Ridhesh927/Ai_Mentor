@@ -1,4 +1,3 @@
-
 import os
 import sys
 from unittest.mock import patch, MagicMock, AsyncMock
@@ -25,10 +24,7 @@ def test_generation_logging_is_ascii_safe():
     with open(source_path, "r", encoding="utf-8") as source_file:
         source = source_file.read()
 
-    assert not any(
-        symbol in source
-        for symbol in ("📊", "⚡", "❌", "✅")
-    )
+    assert not any(symbol in source for symbol in ("📊", "⚡", "❌", "✅"))
     assert 'log_event("INFO", "User preferences"' in source
 
 
@@ -38,11 +34,7 @@ async def test_queued_metadata():
 
     job_status[base_filename] = {
         "status": "queued",
-        "meta": {
-            "timestamps": {
-                "queued_at": "2026-10-08T00:00:00Z"
-            }
-        },
+        "meta": {"timestamps": {"queued_at": "2026-10-08T00:00:00Z"}},
     }
 
     data = LessonRequest(
@@ -89,9 +81,7 @@ async def test_gemini_metadata():
 
     def safe_exists(path):
         if isinstance(path, str) and (
-            "test_gemini_123" in path
-            or "stock" in path
-            or ".mp4" in path
+            "test_gemini_123" in path or "stock" in path or ".mp4" in path
         ):
             return True
         return original_exists(path)
@@ -115,9 +105,8 @@ async def test_gemini_metadata():
         patch("api.generate_tts", new_callable=AsyncMock) as mock_tts,
         patch(
             "api.create_avatar_video",
-             new_callable=AsyncMock,
-             return_value="https://example.com/avatar.mp4",
-
+            new_callable=AsyncMock,
+            return_value="https://example.com/avatar.mp4",
         ),
         patch("api.os.replace") as replace_file,
         patch(
@@ -151,26 +140,19 @@ async def test_gemini_metadata():
         ):
             await process_lesson(data, base_filename)
 
-    mock_response.iter_content.assert_called_once_with(
-        chunk_size=64 * 1024
-    )
+    mock_response.iter_content.assert_called_once_with(chunk_size=64 * 1024)
 
     assert replace_file.call_count == 2
 
-    replacement_calls = [
-        call.args
-        for call in replace_file.call_args_list
-    ]
+    replacement_calls = [call.args for call in replace_file.call_args_list]
 
     assert any(
-        src.endswith(".avatar-source.mp4.part")
-        and dst.endswith(".avatar-source.mp4")
+        src.endswith(".avatar-source.mp4.part") and dst.endswith(".avatar-source.mp4")
         for src, dst in replacement_calls
     )
 
     assert any(
-        src.endswith("test_gemini_123.mp4")
-        and dst.endswith("test_gemini_123.mp4")
+        src.endswith("test_gemini_123.mp4") and dst.endswith("test_gemini_123.mp4")
         for src, dst in replacement_calls
     )
 
@@ -185,35 +167,23 @@ async def test_gemini_metadata():
     assert job_status[base_filename]["status"] == "ready"
     assert job_status[base_filename]["ai_disclosure"] is True
 
-    assert (
-        job_status[base_filename]["ai_disclosure_label"]
-        == "AI-GENERATED CONTENT"
-    )
+    assert job_status[base_filename]["ai_disclosure_label"] == "AI-GENERATED CONTENT"
 
     mock_disclosure.assert_awaited_once()
 
     assert job_status[base_filename]["meta"]["provider"] == "gemini"
     assert job_status[base_filename]["meta"]["renderer"] == "did"
 
-    assert (
-        job_status[base_filename]["meta"]["media"]
-        == {"width": 1280, "height": 720}
-    )
+    assert job_status[base_filename]["meta"]["media"] == {"width": 1280, "height": 720}
 
     assert job_status[base_filename]["meta"]["word_count"] == 6
     assert job_status[base_filename]["meta"]["audio_seconds"] == 0.0
 
     assert "duration_ms" in job_status[base_filename]["meta"]
 
-    assert (
-        "completed_at"
-        in job_status[base_filename]["meta"]["timestamps"]
-    )
+    assert "completed_at" in job_status[base_filename]["meta"]["timestamps"]
 
-    assert (
-        "started_at"
-        in job_status[base_filename]["meta"]["timestamps"]
-    )
+    assert "started_at" in job_status[base_filename]["meta"]["timestamps"]
 
 
 @pytest.mark.asyncio
@@ -228,18 +198,12 @@ async def test_groq_metadata_and_mp3_duration():
 
     mock_groq_response = MagicMock()
     mock_groq_response.choices = [MagicMock()]
-    mock_groq_response.choices[0].message.content = (
-        "Groq fallback script"
-    )
+    mock_groq_response.choices[0].message.content = "Groq fallback script"
 
     original_exists = os.path.exists
 
     def safe_exists(path):
-        if isinstance(path, str) and (
-            "test_groq_123" in path
-            or "stock" in path
-            or ".mp4" in path
-        ):
+        if isinstance(path, str) and ("test_groq_123" in path or "stock" in path or ".mp4" in path):
             return True
         return original_exists(path)
 
@@ -286,9 +250,7 @@ async def test_groq_metadata_and_mp3_duration():
         mock_tts.return_value = None
 
         mock_process = MagicMock()
-        mock_process.communicate = AsyncMock(
-            return_value=(b"", b"")
-        )
+        mock_process.communicate = AsyncMock(return_value=(b"", b""))
         mock_process.returncode = 0
 
         mock_exec.return_value = mock_process
@@ -302,10 +264,7 @@ async def test_groq_metadata_and_mp3_duration():
     assert job_status[base_filename]["status"] == "ready"
     assert job_status[base_filename]["ai_disclosure"] is True
 
-    assert (
-        job_status[base_filename]["ai_disclosure_label"]
-        == "AI-GENERATED CONTENT"
-    )
+    assert job_status[base_filename]["ai_disclosure_label"] == "AI-GENERATED CONTENT"
 
     mock_disclosure.assert_awaited_once()
 

@@ -1,5 +1,3 @@
-﻿
-
 from __future__ import annotations
 
 import json
@@ -27,7 +25,6 @@ from backend.services.providers.gemini_provider import (
 from backend.services.providers.groq_provider import (
     GroqProvider,
     generate_groq_content,
-    get_groq_client,
 )
 from backend.services.providers.llm_service import generate_with_fallback
 from backend.services.providers.validation import (
@@ -76,16 +73,12 @@ def generate_lesson_script(data: LessonRequest) -> tuple[str, str, str]:
     """Generate a validated lesson script using centralized fallback."""
 
     def generate_gemini():
-        result = gemini_provider.generate_lesson_script(
-            data, timeout=LLM_TIMEOUT_SECONDS
-        )
+        result = gemini_provider.generate_lesson_script(data, timeout=LLM_TIMEOUT_SECONDS)
         script, provider, model = result
         return validate_lesson_script(script), provider, model
 
     def generate_groq():
-        result = groq_provider.generate_lesson_script(
-            data, timeout=LLM_TIMEOUT_SECONDS
-        )
+        result = groq_provider.generate_lesson_script(data, timeout=LLM_TIMEOUT_SECONDS)
         script, provider, model = result
         return validate_lesson_script(script), provider, model
 
@@ -98,9 +91,7 @@ def generate_lesson_script(data: LessonRequest) -> tuple[str, str, str]:
         return result
 
     except Exception as error:
-        raise ProviderGenerationError(
-            "Lesson generation failed."
-        ) from error
+        raise ProviderGenerationError("Lesson generation failed.") from error
 
 
 def generate_syllabus(data: SyllabusRequest) -> dict[str, Any]:
@@ -108,12 +99,8 @@ def generate_syllabus(data: SyllabusRequest) -> dict[str, Any]:
 
     try:
         result, _ = generate_with_fallback(
-            lambda: gemini_provider.generate_syllabus(
-                data, timeout=LLM_TIMEOUT_SECONDS
-            ),
-            lambda: groq_provider.generate_syllabus(
-                data, timeout=LLM_TIMEOUT_SECONDS
-            ),
+            lambda: gemini_provider.generate_syllabus(data, timeout=LLM_TIMEOUT_SECONDS),
+            lambda: groq_provider.generate_syllabus(data, timeout=LLM_TIMEOUT_SECONDS),
             task_name="Syllabus",
         )
         return result
@@ -204,13 +191,9 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
 
             for question in validated_quiz.questions:
                 if len(question.options) != 4:
-                    raise ValueError(
-                        "Each question must contain exactly 4 options."
-                    )
+                    raise ValueError("Each question must contain exactly 4 options.")
                 if not 0 <= question.correct_index < 4:
-                    raise ValueError(
-                        "correct_index must be between 0 and 3."
-                    )
+                    raise ValueError("correct_index must be between 0 and 3.")
 
             log_event(
                 "OK",
@@ -292,28 +275,16 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
 
             flashcard_data = json.loads(_clean_json_response(text))
 
-            if (
-                not isinstance(flashcard_data, list)
-                or len(flashcard_data) != data.count
-            ):
-                raise ValueError(
-                    f"Expected exactly {data.count} flashcards."
-                )
+            if not isinstance(flashcard_data, list) or len(flashcard_data) != data.count:
+                raise ValueError(f"Expected exactly {data.count} flashcards.")
 
-            cards = [
-                Flashcard.model_validate(card)
-                for card in flashcard_data
-            ]
+            cards = [Flashcard.model_validate(card) for card in flashcard_data]
 
-            if len(
-                {card.front.strip().casefold() for card in cards}
-            ) != data.count:
+            if len({card.front.strip().casefold() for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
 
             return [
-                Flashcard.model_validate(
-                    {**card.model_dump(), "id": index}
-                )
+                Flashcard.model_validate({**card.model_dump(), "id": index})
                 for index, card in enumerate(cards, start=1)
             ]
 
@@ -394,9 +365,7 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
                     detail="Failed to generate summary",
                 ) from provider_error
 
-            summary = SummaryResponse.model_validate(
-                json.loads(_clean_json_response(text))
-            )
+            summary = SummaryResponse.model_validate(json.loads(_clean_json_response(text)))
 
             log_event(
                 "OK",
@@ -427,12 +396,8 @@ def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
 
     try:
         result, _ = generate_with_fallback(
-            lambda: gemini_provider.explain_code(
-                data, timeout=LLM_TIMEOUT_SECONDS
-            ),
-            lambda: groq_provider.explain_code(
-                data, timeout=LLM_TIMEOUT_SECONDS
-            ),
+            lambda: gemini_provider.explain_code(data, timeout=LLM_TIMEOUT_SECONDS),
+            lambda: groq_provider.explain_code(data, timeout=LLM_TIMEOUT_SECONDS),
             task_name="Code explanation",
         )
         return result
