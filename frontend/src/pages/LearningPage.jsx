@@ -287,7 +287,7 @@ export default function Learning() {
           setLearningData(null);
         }
       } catch (error) {
-        console.log(error);
+        console.error("Failed to fetch learning data:", error);
         setLearningData(null);
       }
     };
@@ -900,7 +900,6 @@ export default function Learning() {
     );
 
     if (isAlreadyCompleted) {
-      console.log("Lesson already completed, skipping");
       return;
     } else {
       toast.error("Please watch the video before continuing.");
