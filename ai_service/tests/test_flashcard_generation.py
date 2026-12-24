@@ -1,4 +1,3 @@
-
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -35,31 +34,37 @@ def test_normalize_question_preserves_punctuation():
 
 
 def test_duplicate_flashcards_trigger_retry_and_preserve_count():
-    invalid_cards = make_cards([
-        "What is DNA?",
-        "What   is DNA?",
-        "What is RNA?",
-        "What is a cell?",
-        "What is a gene?",
-    ])
+    invalid_cards = make_cards(
+        [
+            "What is DNA?",
+            "What   is DNA?",
+            "What is RNA?",
+            "What is a cell?",
+            "What is a gene?",
+        ]
+    )
 
-    valid_cards = make_cards([
-        "What is DNA?",
-        "What   is RNA?",
-        "What is a cell?",
-        "What is a gene?",
-        "What is a chromosome?",
-    ])
+    valid_cards = make_cards(
+        [
+            "What is DNA?",
+            "What   is RNA?",
+            "What is a cell?",
+            "What is a gene?",
+            "What is a chromosome?",
+        ]
+    )
 
-    with patch.object(
-        manager,
-        "generate_gemini_content",
-        side_effect=[
-            SimpleNamespace(text=json.dumps(invalid_cards)),
-            SimpleNamespace(text=json.dumps(valid_cards)),
-        ],
-    ) as gemini, patch.object(manager, "generate_groq_content") as groq:
-
+    with (
+        patch.object(
+            manager,
+            "generate_gemini_content",
+            side_effect=[
+                SimpleNamespace(text=json.dumps(invalid_cards)),
+                SimpleNamespace(text=json.dumps(valid_cards)),
+            ],
+        ) as gemini,
+        patch.object(manager, "generate_groq_content") as groq,
+    ):
         result = manager.generate_flashcards(
             FlashcardRequest(transcript="Biology lesson", count=5)
         )
@@ -73,20 +78,24 @@ def test_duplicate_flashcards_trigger_retry_and_preserve_count():
 
 
 def test_repeated_duplicate_flashcards_return_http_503():
-    duplicate_cards = make_cards([
-        "What is DNA?",
-        "What   is DNA?",
-        "What is RNA?",
-        "What is a cell?",
-        "What is a gene?",
-    ])
+    duplicate_cards = make_cards(
+        [
+            "What is DNA?",
+            "What   is DNA?",
+            "What is RNA?",
+            "What is a cell?",
+            "What is a gene?",
+        ]
+    )
 
-    with patch.object(
-        manager,
-        "generate_gemini_content",
-        return_value=SimpleNamespace(text=json.dumps(duplicate_cards)),
-    ) as gemini, patch.object(manager, "generate_groq_content") as groq:
-
+    with (
+        patch.object(
+            manager,
+            "generate_gemini_content",
+            return_value=SimpleNamespace(text=json.dumps(duplicate_cards)),
+        ) as gemini,
+        patch.object(manager, "generate_groq_content") as groq,
+    ):
         with pytest.raises(HTTPException) as exc_info:
             manager.generate_flashcards(
                 FlashcardRequest(transcript="Biology lesson", count=5)
