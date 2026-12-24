@@ -88,22 +88,27 @@ def test_invalid_quiz_choices_trigger_retry():
         ]
     }
 
-    with (
-        patch.object(
-            manager,
-            "generate_gemini_content",
-            side_effect=[
-                SimpleNamespace(text=json.dumps(invalid_data)),
-                SimpleNamespace(text=json.dumps(valid_data)),
-            ],
-        ) as gemini,
-        patch.object(manager, "generate_groq_content") as groq,
-    ):
-        result = manager.generate_quiz(QuizRequest(lesson="A lesson about planets."))
+    with patch(
+        "backend.services.providers.gemini_provider.generate_gemini_content",
+        return_value=SimpleNamespace(text=json.dumps(invalid_data)),
+    ) as gemini, patch(
+        "backend.services.providers.groq_provider.generate_groq_content",
+        return_value=SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=json.dumps(valid_data))
+                )
+            ]
+        ),
+    ) as groq:
+
+        result = manager.generate_quiz(
+            QuizRequest(lesson="A lesson about planets.")
+        )
 
     assert isinstance(result, QuizResponse)
-    assert gemini.call_count == 2
-    groq.assert_not_called()
+    assert gemini.call_count == 1
+    assert groq.call_count == 1
     assert result.questions[0].correct_index == 3
 
 
@@ -141,15 +146,70 @@ def test_quiz_rule_bad_index_triggers_retry():
     from backend.schemas.lessons import QuizRequest
     from backend.services.providers import manager
 
-    def reply(index):
+    def payload(index):
         question = make_question().model_dump()
         question["correct_index"] = index
-        return SimpleNamespace(text=json.dumps({"questions": [question] * 4}))
+        return json.dumps({"questions": [question] * 4})
 
-    with patch.object(
-        manager, "generate_gemini_content", side_effect=[reply(4), reply(3)]
-    ) as gemini:
+    with (
+        patch(
+            "backend.services.providers.gemini_provider.generate_gemini_content",
+            return_value=SimpleNamespace(text=payload(4)),
+        ) as gemini,
+        patch(
+            "backend.services.providers.groq_provider.generate_groq_content",
+            return_value=SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=payload(3)))]
+            ),
+        ) as groq,
+    ):
         result = manager.generate_quiz(QuizRequest(lesson="A lesson."))
 
-    assert gemini.call_count == 2
+    assert gemini.call_count == 1
+    assert groq.call_count == 1
     assert result.questions[0].correct_index == 3
+
+
+def test_invalid_quiz_choices_from_both_providers_retry_then_raise_503():
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from fastapi import HTTPException
+
+    from backend.schemas.lessons import QuizRequest
+    from backend.services.providers import manager
+
+    invalid_data = {
+        "questions": [
+            {
+                "question": f"Question {i}",
+                "options": ["Earth", " earth ", "Venus", "Mars"],
+                "correct_index": 0,
+                "explanation": "Explanation.",
+            }
+            for i in range(4)
+        ]
+    }
+
+    with (
+        patch(
+            "backend.services.providers.gemini_provider.generate_gemini_content",
+            return_value=SimpleNamespace(text=json.dumps(invalid_data)),
+        ) as gemini,
+        patch(
+            "backend.services.providers.groq_provider.generate_groq_content",
+            return_value=SimpleNamespace(
+                choices=[
+                    SimpleNamespace(message=SimpleNamespace(content=json.dumps(invalid_data)))
+                ]
+            ),
+        ) as groq,
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            manager.generate_quiz(QuizRequest(lesson="A lesson about planets."))
+
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.detail == "Failed to generate quiz"
+    assert gemini.call_count == 2
+    assert groq.call_count == 2

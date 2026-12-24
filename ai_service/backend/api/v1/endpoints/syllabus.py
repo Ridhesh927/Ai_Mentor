@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-from backend.schemas.lessons import SyllabusRequest
+from backend.schemas.lessons import SyllabusRequest, SyllabusResponse
 from backend.services.providers import manager as provider_manager
 from backend.services.model_streams import syllabus_events
 from backend.services.streaming import SSE_HEADERS
@@ -8,7 +8,7 @@ from backend.services.streaming import SSE_HEADERS
 router = APIRouter()
 
 
-@router.post("/generate-syllabus")
+@router.post("/generate-syllabus", response_model=SyllabusResponse)
 def generate_syllabus(data: SyllabusRequest, request: Request = None):
     """
     Generate a structured course syllabus using AI.
