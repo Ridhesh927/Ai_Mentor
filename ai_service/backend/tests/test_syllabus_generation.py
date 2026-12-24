@@ -115,7 +115,7 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_fallback_to_groq(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = Exception(
+        mock_gemini.models.generate_content.side_effect = TimeoutError(
             "Gemini unavailable"
         )
 
@@ -126,7 +126,14 @@ class TestGenerateSyllabus(unittest.TestCase):
         result = generate_syllabus(self.request)
 
         self.assertEqual(result, {"modules": []})
-        mock_gemini.models.generate_content.assert_called_once()
+
+        # Gemini gets 3 attempts: 1 initial attempt + 2 retries.
+        self.assertEqual(
+            mock_gemini.models.generate_content.call_count,
+            3,
+        )
+
+        # Groq should be called only once after Gemini retries fail.
         mock_groq.chat.completions.create.assert_called_once()
         messages = mock_groq.chat.completions.create.call_args.kwargs["messages"]
         self.assertEqual([message["role"] for message in messages], ["system", "user"])
@@ -152,10 +159,10 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_total_provider_failure_returns_503(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = Exception(
+        mock_gemini.models.generate_content.side_effect = TimeoutError(
             "Gemini unavailable"
         )
-        mock_groq.chat.completions.create.side_effect = Exception(
+        mock_groq.chat.completions.create.side_effect = TimeoutError(
             "Groq unavailable"
         )
 
@@ -171,7 +178,7 @@ class TestGenerateSyllabus(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_json_mode_and_modules_prompt_example(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = Exception(
+        mock_gemini.models.generate_content.side_effect = TimeoutError(
             "Gemini unavailable"
         )
         mock_groq.chat.completions.create.return_value.choices = [
@@ -305,7 +312,7 @@ class TestGenerateFlashcards(unittest.TestCase):
     @patch("api.groq_client")
     @patch("api.gemini_client")
     def test_provider_failure_uses_groq(self, mock_gemini, mock_groq):
-        mock_gemini.models.generate_content.side_effect = Exception("unavailable")
+        mock_gemini.models.generate_content.side_effect = TimeoutError("unavailable")
         mock_groq.chat.completions.create.return_value.choices = [
             Mock(message=Mock(content=json.dumps(self.cards)))
         ]

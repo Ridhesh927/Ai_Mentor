@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import json
 import os
 import sys
@@ -261,7 +261,7 @@ def test_manager_generate_lesson_script_fallback():
 
     with patch(
         "backend.services.providers.manager.gemini_provider.generate_lesson_script",
-        side_effect=RuntimeError("Gemini down"),
+        side_effect=TimeoutError("Gemini timed out"),
     ), patch(
         "backend.services.providers.manager.groq_provider.generate_lesson_script",
         return_value=("Groq sorting lesson.", "groq", "llama"),

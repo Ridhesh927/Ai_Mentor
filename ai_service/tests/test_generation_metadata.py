@@ -137,7 +137,7 @@ async def test_groq_metadata_and_mp3_duration():
     mock_groq_response.choices = [MagicMock()]
     mock_groq_response.choices[0].message.content = "Groq fallback script"
 
-    with patch("api.gemini_client.models.generate_content", side_effect=Exception("Gemini failed")), \
+    with patch("api.gemini_client.models.generate_content", side_effect=TimeoutError("Gemini timed out")), \
          patch("api.groq_client.chat.completions.create", return_value=mock_groq_response), \
          patch("api.generate_tts", new_callable=AsyncMock) as mock_tts, \
          patch("api.create_avatar_video", side_effect=Exception("Avatar failed")), \
