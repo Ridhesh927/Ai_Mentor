@@ -1,5 +1,6 @@
 import { apiFetch as fetch } from "../lib/api";
 import React, { useState, useEffect, useCallback } from "react";
+import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import {
   Award,
@@ -171,22 +172,37 @@ const CertificatesPage = () => {
   const courses = data?.courses || [];
 
   if (loading) {
-    return <LoadingSpinner label={t("certificates.loading")} />;
+    return (
+      <>
+        <Helmet>
+          <title>Certificates | UptoSkills</title>
+        </Helmet>
+        <LoadingSpinner label={t("certificates.loading")} />
+      </>
+    );
   }
 
   if (loadError) {
     return (
-      <ErrorState
-        title={t("certificates.error")}
-        message="Please check your connection and try again."
-        onRetry={fetchCertificates}
-        retryLabel={t("common.retry", { defaultValue: "Try again" })}
-      />
+      <>
+        <Helmet>
+          <title>Certificates | UptoSkills</title>
+        </Helmet>
+        <ErrorState
+          title={t("certificates.error")}
+          message="Please check your connection and try again."
+          onRetry={fetchCertificates}
+          retryLabel={t("common.retry", { defaultValue: "Try again" })}
+        />
+      </>
     );
   }
 
   return (
     <main className="flex-1 overflow-x-hidden overflow-y-auto bg-canvas-alt p-6">
+      <Helmet>
+        <title>Certificates | UptoSkills</title>
+      </Helmet>
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Page Header */}
         <div className="mb-0">

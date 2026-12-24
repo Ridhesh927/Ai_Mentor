@@ -15,6 +15,7 @@ const Analytics = lazy(() => import("./pages/Analytics"));
 const CoursesPage = lazy(() => import("./pages/CoursesPage"));
 const DiscussionsPage = lazy(() => import("./pages/DiscussionsPage"));
 const Settings = lazy(() => import("./pages/Settings"));
+const SavedCourses = lazy(() => import("./pages/SavedCourses"));
 const WatchedVideos = lazy(() => import("./pages/WatchedVideos"));
 const CoursePreview = lazy(() => import("./pages/CoursePreview"));
 const LearningPage = lazy(() => import("./pages/LearningPage"));
@@ -87,6 +88,7 @@ const App = () => {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/saved-courses" element={<SavedCourses />} />
             <Route path="/code-explainer" element={<CodeExplainerPage />} />
             <Route path="/discussions" element={<DiscussionsPage />} />
             <Route path="/settings" element={<Settings />} />

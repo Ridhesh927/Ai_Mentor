@@ -6,6 +6,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   googleLoginSchema,
+  updateSessionAliasSchema,
 } from "../schemas/authSchema.js";
 import {
   register,
@@ -15,6 +16,7 @@ import {
   resetPassword,
   getSessions,
   revokeSession,
+  updateSessionAlias,
 } from "../controllers/authController.js";
 import { protect } from "../middleware/authMiddleware.js";
 import {
@@ -37,6 +39,12 @@ router.post(
   resetPassword,
 );
 router.get("/sessions", protect, getSessions);
+router.patch(
+  "/sessions/:sessionId",
+  protect,
+  validate(updateSessionAliasSchema),
+  updateSessionAlias,
+);
 router.delete("/sessions/:sessionId", protect, revokeSession);
 
 export default router;

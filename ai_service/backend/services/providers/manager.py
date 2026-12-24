@@ -1,4 +1,5 @@
 ﻿
+
 from __future__ import annotations
 
 import json
@@ -18,18 +19,13 @@ from backend.schemas.lessons import (
     SyllabusRequest,
 )
 from backend.schemas.summary import SummaryRequest, SummaryResponse
-from backend.services.providers.base import (
-    UNTRUSTED_INPUT_INSTRUCTION,
-)
+from backend.services.providers.base import UNTRUSTED_INPUT_INSTRUCTION
 from backend.services.providers.gemini_provider import (
     GeminiProvider,
-    gemini_client,
     generate_gemini_content,
-    get_gemini_client,
 )
 from backend.services.providers.groq_provider import (
     GroqProvider,
-    groq_client,
     generate_groq_content,
     get_groq_client,
 )
@@ -259,6 +255,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
 
     for attempt in range(2):
         try:
+
             def generate_gemini():
                 response = generate_gemini_content(
                     system_instruction,

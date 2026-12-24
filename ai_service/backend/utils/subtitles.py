@@ -115,7 +115,7 @@ def chunk_script(text: str, max_words: int = MAX_WORDS_PER_CUE) -> list[str]:
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         words = sentence.split()
         for i in range(0, len(words), max_words):
-            chunks.append(" ".join(words[i:i + max_words]))
+            chunks.append(" ".join(words[i : i + max_words]))
     return chunks
 
 
@@ -176,8 +176,7 @@ def _word_events_to_cues(
         return None
 
     word_events = [
-        event for event in events
-        if isinstance(event, dict) and event.get("type") == "WordBoundary"
+        event for event in events if isinstance(event, dict) and event.get("type") == "WordBoundary"
     ]
 
     if not word_events:
@@ -238,11 +237,13 @@ def _word_events_to_cues(
 
         cue_text = _join_event_text([item[2] for item in group])
         if cue_text:
-            cues.append((
-                group[0][0],
-                max(item[1] for item in group),
-                cue_text,
-            ))
+            cues.append(
+                (
+                    group[0][0],
+                    max(item[1] for item in group),
+                    cue_text,
+                )
+            )
 
         group = []
         group_words = 0
@@ -400,13 +401,10 @@ def write_subtitles(
     srt_path = out_base + ".srt"
 
     vtt_content = "WEBVTT\n\n" + "".join(
-        f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n{text}\n\n"
-        for start, end, text in cues
+        f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n{text}\n\n" for start, end, text in cues
     )
     srt_content = "".join(
-        f"{index}\n"
-        f"{_fmt(start, ',')} --> {_fmt(end, ',')}\n"
-        f"{text}\n\n"
+        f"{index}\n{_fmt(start, ',')} --> {_fmt(end, ',')}\n{text}\n\n"
         for index, (start, end, text) in enumerate(cues, 1)
     )
     _write_subtitle_pair(vtt_path, vtt_content, srt_path, srt_content)

@@ -1,5 +1,6 @@
 import { apiFetch as fetch } from "../lib/api";
 import React, { useState, useEffect } from "react";
+import { Helmet } from "react-helmet-async";
 import { useAuth } from "../context/AuthContext";
 import { Flag, Mail, Phone, FileText, Award, CheckCircle2, AlertCircle } from "lucide-react";
 import API_BASE_URL from "../lib/api";
@@ -10,7 +11,14 @@ import { getErrorMessage } from "../lib/errorHandling.js";
 const ReportPage = () => {
   const { user } = useAuth();
   const draftKey = user?.id ? `report-draft-${user.id}` : null;
-  return <ReportForm key={draftKey ?? "anonymous"} draftKey={draftKey} />;
+  return (
+    <>
+      <Helmet>
+        <title>Report an Issue | UptoSkills</title>
+      </Helmet>
+      <ReportForm key={draftKey ?? "anonymous"} draftKey={draftKey} />
+    </>
+  );
 };
 
 const removeDraft = (key) => {

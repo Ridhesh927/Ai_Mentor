@@ -10,6 +10,7 @@ const routeToPage = {
   "/dashboard": "dashboard",
   "/analytics": "analytics",
   "/courses": "courses",
+  "/saved-courses": "saved_courses",
   "/code-explainer": "code-explainer",
   "/discussions": "discussions",
   "/settings": "settings",

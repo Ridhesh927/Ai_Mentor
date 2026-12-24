@@ -10,9 +10,7 @@ import pytest
 from backend import db
 
 
-def _configure_pool_env_from_url(
-    monkeypatch: pytest.MonkeyPatch, database_url: str
-) -> None:
+def _configure_pool_env_from_url(monkeypatch: pytest.MonkeyPatch, database_url: str) -> None:
     """Map TEST_DATABASE_URL to the local DB_* variables read by backend.db."""
     parsed = urlsplit(database_url)
     database_name = parsed.path.lstrip("/")
@@ -44,9 +42,7 @@ def test_pgvector_nearest_neighbor_smoke(monkeypatch: pytest.MonkeyPatch) -> Non
     """Verify pgvector extension, vector insert, and nearest-neighbor search."""
     database_url = os.getenv("TEST_DATABASE_URL", "").strip()
     if not database_url:
-        pytest.skip(
-            "TEST_DATABASE_URL is not configured; skipping pgvector integration test."
-        )
+        pytest.skip("TEST_DATABASE_URL is not configured; skipping pgvector integration test.")
 
     _configure_pool_env_from_url(monkeypatch, database_url)
 

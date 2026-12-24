@@ -5,7 +5,7 @@ import { Helmet } from "react-helmet-async";
 import Header from "../components/Header";
 import { useAuth } from "../context/AuthContext";
 import API_BASE_URL from "../lib/api";
-import { Play, ChevronDown, ChevronUp, X } from "lucide-react";
+import { Play, ChevronDown, ChevronUp, X, Bookmark } from "lucide-react";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../lib/errorHandling.js";
 import { loadRazorpayScript } from "../lib/loadRazorPay";
@@ -50,6 +50,8 @@ export default function CoursePreview() {
   const navigate = useNavigate();
   const { user, fetchUserProfile } = useAuth();
   const [courseMeta, setCourseMeta] = useState(null);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [feedbackStats, setFeedbackStats] = useState(null);
   const [learningData, setLearningData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ export default function CoursePreview() {
         const metaUrl = `${API_BASE_URL}/api/courses/${courseId}`;
         const learnUrl = `${API_BASE_URL}/api/courses/${courseId}/learning`;
         const token = localStorage.getItem("token");
-        const [metaRes, learnRes, feedbackRes] = await Promise.all([
+        const [metaRes, learnRes, feedbackRes, wishlistRes] = await Promise.all([
           fetch(metaUrl),
           fetch(learnUrl, {
             headers: {
@@ -92,6 +94,11 @@ export default function CoursePreview() {
             },
           }),
           getCourseFeedback(courseId).catch(() => null),
+          fetch(`${API_BASE_URL}/api/courses/wishlist`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }).catch(() => null),
         ]);
         if (!metaRes.ok) throw new Error("Failed to fetch course meta");
         if (learnRes.status === 401) {
@@ -106,6 +113,12 @@ export default function CoursePreview() {
           setCourseMeta(meta || {});
           setLearningData(learning || {});
           setFeedbackStats(feedbackRes);
+          const wishlistData = wishlistRes?.ok ? await wishlistRes.json() : null;
+
+          setIsSaved(
+            Array.isArray(wishlistData?.courses) &&
+              wishlistData.courses.some((course) => String(course.id) === String(courseId)),
+          );
           // init module open state
           const mods = Array.isArray(learning?.modules)
             ? learning.modules
@@ -168,6 +181,38 @@ export default function CoursePreview() {
       cancelled = true;
     };
   }, [courseId]);
+  const handleToggleSave = async () => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(`${API_BASE_URL}/api/courses/wishlist/${courseId}`, {
+        method: isSaved ? "DELETE" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not update saved course");
+      }
+
+      setIsSaved(!isSaved);
+
+      toast.success(isSaved ? "Course removed from saved courses" : "Course saved successfully");
+    } catch (error) {
+      console.error("Wishlist update failed:", error);
+      toast.error("Could not update saved course. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
   // image error handlers: cycle through candidates
   const handleHeroError = () => {
     const candidates = heroCandidatesRef.current || [];
@@ -790,6 +835,15 @@ export default function CoursePreview() {
                   {isPurchasing ? "Processing..." : "Buy Now"}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                disabled={isSaving}
+                className="w-full border border-border text-main font-semibold py-3 rounded-lg mb-3 hover:bg-canvas-alt disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                <Bookmark className={`w-5 h-5 ${isSaved ? "fill-current" : ""}`} />
+                {isSaving ? "Updating..." : isSaved ? "Remove from Saved" : "Save Course"}
+              </button>
               <div className="mt-4 space-y-3 text-sm text-muted">
                 {features.map((f, i) => (
                   <div key={i} className="flex items-start gap-3">

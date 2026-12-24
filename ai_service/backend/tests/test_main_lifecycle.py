@@ -10,6 +10,7 @@ sys.path.insert(0, str(AI_SERVICE_PATH))
 
 from backend import main
 
+
 @pytest.fixture(autouse=True)
 def restore_shutdown_state():
     original_state = main.job_tracker.shutting_down
@@ -18,6 +19,7 @@ def restore_shutdown_state():
         yield
     finally:
         main.job_tracker.shutting_down = original_state
+
 
 def test_rag_disabled_starts_without_database():
     async def run_lifespan():
@@ -28,9 +30,7 @@ def test_rag_disabled_starts_without_database():
                         main, "wait_for_jobs_to_finish", new_callable=AsyncMock
                     ) as mock_wait:
                         with patch.object(main.db, "open_database_pool") as mock_open:
-                            with patch.object(
-                                main.db, "close_database_pool"
-                            ) as mock_close:
+                            with patch.object(main.db, "close_database_pool") as mock_close:
                                 async with main.lifespan(main.app):
                                     pass
 
@@ -39,6 +39,7 @@ def test_rag_disabled_starts_without_database():
         mock_wait.assert_awaited_once()
 
     asyncio.run(run_lifespan())
+
 
 def test_rag_enabled_opens_and_closes_database_in_order():
     async def run_lifespan():
@@ -70,11 +71,11 @@ def test_rag_enabled_opens_and_closes_database_in_order():
         mock_open.assert_called_once()
         mock_close.assert_called_once()
         assert (
-                mock_wait.await_args.kwargs["timeout_seconds"]
-                == main.JOB_SHUTDOWN_GRACE_PERIOD_SECONDS
-            )
+            mock_wait.await_args.kwargs["timeout_seconds"] == main.JOB_SHUTDOWN_GRACE_PERIOD_SECONDS
+        )
 
     asyncio.run(run_lifespan())
+
 
 def test_database_closes_even_if_shutdown_wait_fails():
     async def run_lifespan():
@@ -115,6 +116,7 @@ def test_database_closes_even_if_shutdown_wait_fails():
 
     asyncio.run(run_lifespan())
 
+
 def test_rag_enabled_database_startup_failure_prevents_application_start():
     async def run_lifespan():
         with patch.object(main, "RAG_ENABLED", True):
@@ -125,16 +127,10 @@ def test_rag_enabled_database_startup_failure_prevents_application_start():
                         "open_database_pool",
                         side_effect=RuntimeError("Database startup failed"),
                     ) as mock_open:
-                        with patch.object(
-                            main.db, "close_database_pool"
-                        ) as mock_close:
-                            with pytest.raises(
-                                RuntimeError, match="Database startup failed"
-                            ):
+                        with patch.object(main.db, "close_database_pool") as mock_close:
+                            with pytest.raises(RuntimeError, match="Database startup failed"):
                                 async with main.lifespan(main.app):
-                                    pytest.fail(
-                                        "Application started despite database failure."
-                                    )
+                                    pytest.fail("Application started despite database failure.")
 
         mock_open.assert_called_once()
         mock_close.assert_not_called()
@@ -155,13 +151,8 @@ def test_rag_disabled_does_not_close_database_when_shutdown_wait_fails():
                         new_callable=AsyncMock,
                         side_effect=shutdown_error,
                     ) as mock_wait:
-                        with patch.object(
-                            main.db, "open_database_pool"
-                        ) as mock_open:
-                            with patch.object(
-                                main.db, "close_database_pool"
-                            ) as mock_close:
-
+                        with patch.object(main.db, "open_database_pool") as mock_open:
+                            with patch.object(main.db, "close_database_pool") as mock_close:
                                 with pytest.raises(RuntimeError) as exc_info:
                                     async with main.lifespan(main.app):
                                         pass

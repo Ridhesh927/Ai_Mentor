@@ -7,11 +7,14 @@ from backend.main import create_app
 
 def test_origins_match_browser_serialization(monkeypatch):
     monkeypatch.setenv(
-        "CORS_ALLOWED_ORIGINS", "https://Learn.Example:443/, http://[::1]:80, https://app.example:8443"
+        "CORS_ALLOWED_ORIGINS",
+        "https://Learn.Example:443/, http://[::1]:80, https://app.example:8443",
     )
 
     assert get_cors_allowed_origins() == [
-        "https://learn.example", "http://[::1]", "https://app.example:8443"
+        "https://learn.example",
+        "http://[::1]",
+        "https://app.example:8443",
     ]
 
 
@@ -77,7 +80,9 @@ def test_preflight_allows_api_methods_and_bearer_authorization(client):
     assert response.headers["access-control-allow-origin"] == origin
     assert "access-control-allow-credentials" not in response.headers
     assert set(response.headers["access-control-allow-methods"].split(", ")) == {
-        "GET", "POST", "HEAD"
+        "GET",
+        "POST",
+        "HEAD",
     }
     allowed_headers = response.headers["access-control-allow-headers"].lower()
     assert "authorization" in allowed_headers

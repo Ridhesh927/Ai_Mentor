@@ -1,6 +1,7 @@
 // frontend/src/pages/Settings.jsx
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import { useAuth } from "../context/AuthContext";
 import {
   User,
@@ -1928,11 +1929,21 @@ export default function Settings() {
   };
 
   if (pageLoading) {
-    return <LoadingSpinner label="Loading settings..." />;
+    return (
+      <>
+        <Helmet>
+          <title>Settings | UptoSkills</title>
+        </Helmet>
+        <LoadingSpinner label="Loading settings..." />
+      </>
+    );
   }
 
   return (
     <>
+      <Helmet>
+        <title>Settings | UptoSkills</title>
+      </Helmet>
       {/* ── Mobile top bar with "Open Settings" button ── */}
       <div className="lg:hidden flex items-center justify-between border-b border-border bg-card px-4 py-4">
         <h1 className="text-[22px] font-bold text-main font-sans">Settings</h1>

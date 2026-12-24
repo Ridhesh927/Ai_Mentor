@@ -503,6 +503,15 @@ const resetPassword = async (req, res, next) => {
   }
 };
 
+const formatSession = (session, currentSessionId) => ({
+  id: session.id,
+  deviceLabel: session.deviceLabel || "Unknown device",
+  alias: session.alias ?? null,
+  createdAt: session.createdAt,
+  lastActiveAt: session.lastActiveAt || session.createdAt,
+  isCurrent: Boolean(currentSessionId && session.id === currentSessionId),
+});
+
 const getSessions = async (req, res, next) => {
   const activeSince = req.query?.activeSince;
   const hasActiveSince = activeSince !== undefined;
@@ -560,13 +569,7 @@ const getSessions = async (req, res, next) => {
 
   const activeSessions = sessions
     .filter((session) => session && !session.revokedAt)
-    .map((session) => ({
-      id: session.id,
-      deviceLabel: session.deviceLabel || "Unknown device",
-      createdAt: session.createdAt,
-      lastActiveAt: session.lastActiveAt || session.createdAt,
-      isCurrent: Boolean(req.sessionId && session.id === req.sessionId),
-    }))
+    .map((session) => formatSession(session, req.sessionId))
     .filter((session) => {
       if (!hasActiveSince) return true;
 
@@ -618,4 +621,79 @@ const revokeSession = async (req, res, next) => {
     );
   }
 };
-export { register, login, googleLogin, forgotPassword, resetPassword, getSessions, revokeSession };
+
+const updateSessionAlias = async (req, res, next) => {
+  const { sessionId } = req.params;
+  const rawAlias = req.body?.alias;
+
+  if (rawAlias === undefined) {
+    return forwardError(next, res, new BadRequestError("Alias is required"));
+  }
+
+  if (rawAlias !== null && typeof rawAlias !== "string") {
+    return forwardError(next, res, new BadRequestError("Alias must be a string or null"));
+  }
+
+  const normalizedAlias = rawAlias === null ? null : rawAlias.trim();
+
+  if (normalizedAlias !== null && normalizedAlias.length === 0) {
+    return forwardError(next, res, new BadRequestError("Alias cannot be empty"));
+  }
+
+  if (normalizedAlias !== null && normalizedAlias.length > 50) {
+    return forwardError(next, res, new BadRequestError("Alias must be 50 characters or fewer"));
+  }
+
+  try {
+    const sessions = Array.isArray(req.user?.sessions) ? req.user.sessions : [];
+    const targetIndex = sessions.findIndex(
+      (session) => session && session.id === sessionId && !session.revokedAt,
+    );
+
+    if (targetIndex === -1) {
+      return forwardError(next, res, new NotFoundError("Session not found"));
+    }
+
+    const updatedSession = {
+      ...sessions[targetIndex],
+      alias: normalizedAlias,
+    };
+
+    const updatedSessions = sessions.map((session, idx) =>
+      idx === targetIndex ? updatedSession : session,
+    );
+
+    req.user.sessions = updatedSessions;
+    await req.user.save({ fields: ["sessions"] });
+
+    return res.status(200).json({
+      message: "Session alias updated successfully",
+      session: formatSession(updatedSession, req.sessionId),
+    });
+  } catch (error) {
+    log.error({ err: error }, "Update session alias error");
+    return forwardError(
+      next,
+      res,
+      new AppError(
+        "Internal Server Error",
+        500,
+        "INTERNAL_SERVER_ERROR",
+        [],
+        error?.message || "Failed to update session alias",
+      ),
+      error,
+    );
+  }
+};
+
+export {
+  register,
+  login,
+  googleLogin,
+  forgotPassword,
+  resetPassword,
+  getSessions,
+  revokeSession,
+  updateSessionAlias,
+};
