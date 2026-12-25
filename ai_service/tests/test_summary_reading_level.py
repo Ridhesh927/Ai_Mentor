@@ -16,9 +16,7 @@ from backend.services.providers import manager
         ("advanced", "in-depth and rigorous explanation"),
     ],
 )
-def test_gemini_summary_respects_reading_level(
-    reading_level, expected_instruction
-):
+def test_gemini_summary_respects_reading_level(reading_level, expected_instruction):
     response_data = {
         "introduction": "A Python introduction.",
         "key_concepts": ["Python", "Programming"],
@@ -46,20 +44,14 @@ def test_gemini_summary_respects_reading_level(
         ("advanced", "in-depth and rigorous explanation"),
     ],
 )
-def test_groq_fallback_respects_reading_level(
-    reading_level, expected_instruction
-):
+def test_groq_fallback_respects_reading_level(reading_level, expected_instruction):
     response_data = {
         "introduction": "A Python introduction.",
         "key_concepts": ["Python", "Programming"],
     }
 
     groq_response = SimpleNamespace(
-        choices=[
-            SimpleNamespace(
-                message=SimpleNamespace(content=json.dumps(response_data))
-            )
-        ]
+        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(response_data)))]
     )
 
     with (

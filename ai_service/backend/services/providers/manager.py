@@ -268,11 +268,11 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
     reading_level_instruction = ""
     if data.reading_level is not None:
         reading_level_instruction = (
-            "\n\nReading level requirements:\n"
-            + reading_level_instructions[data.reading_level]
+            "\n\nReading level requirements:\n" + reading_level_instructions[data.reading_level]
         )
 
-    system_instruction = f"""
+    system_instruction = (
+        f"""
     {UNTRUSTED_INPUT_INSTRUCTION}
 
     Write a lesson summary for the topic in the JSON data. Respond with ONLY a
@@ -284,7 +284,9 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
 
     Provide 5 to 8 key concepts. Each key concept must be a short, distinct
     phrase or a single sentence. Do not include any other fields.
-    """ + reading_level_instruction
+    """
+        + reading_level_instruction
+    )
 
     user_data = {"topic": data.topic}
 
@@ -327,6 +329,7 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
             )
 
     raise HTTPException(status_code=503, detail="Failed to generate summary")
+
 
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""

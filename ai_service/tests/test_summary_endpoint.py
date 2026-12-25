@@ -19,9 +19,7 @@ def client():
     "reading_level",
     ["beginner", "intermediate", "advanced"],
 )
-def test_generate_summary_accepts_reading_levels(
-    client, monkeypatch, reading_level
-):
+def test_generate_summary_accepts_reading_levels(client, monkeypatch, reading_level):
     expected_response = {
         "introduction": "A Python introduction.",
         "key_concepts": ["Python", "Programming"],
@@ -72,9 +70,7 @@ def test_generate_summary_without_reading_level(client, monkeypatch):
 
 
 @pytest.mark.parametrize("reading_level", ["expert", ""])
-def test_generate_summary_rejects_unsupported_reading_levels(
-    client, reading_level
-):
+def test_generate_summary_rejects_unsupported_reading_levels(client, reading_level):
     response = client.post(
         "/generate-summary",
         json={"topic": "Python", "reading_level": reading_level},
