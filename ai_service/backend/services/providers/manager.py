@@ -248,6 +248,30 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
 
 def generate_summary(data: SummaryRequest) -> SummaryResponse:
     """Generate an introduction and key concepts using Gemini with Groq fallback."""
+    reading_level_instructions = {
+        "beginner": (
+            "Use simple, beginner-friendly language. Explain unfamiliar terms "
+            "in everyday words, include relatable examples where useful, and "
+            "avoid unnecessary technical jargon."
+        ),
+        "intermediate": (
+            "Use appropriate technical terminology and provide supporting "
+            "explanations so learners can understand the concepts clearly."
+        ),
+        "advanced": (
+            "Provide an in-depth and rigorous explanation. Include technical "
+            "details, nuanced concepts, and mathematical foundations where "
+            "relevant. Assume familiarity with the fundamentals."
+        ),
+    }
+
+    reading_level_instruction = ""
+    if data.reading_level is not None:
+        reading_level_instruction = (
+            "\n\nReading level requirements:\n"
+            + reading_level_instructions[data.reading_level]
+        )
+
     system_instruction = f"""
     {UNTRUSTED_INPUT_INSTRUCTION}
 
@@ -260,7 +284,8 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
 
     Provide 5 to 8 key concepts. Each key concept must be a short, distinct
     phrase or a single sentence. Do not include any other fields.
-    """
+    """ + reading_level_instruction
+
     user_data = {"topic": data.topic}
 
     for attempt in range(2):
@@ -302,7 +327,6 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
             )
 
     raise HTTPException(status_code=503, detail="Failed to generate summary")
-
 
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""

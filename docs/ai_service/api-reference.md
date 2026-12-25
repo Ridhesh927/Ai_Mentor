@@ -5,20 +5,21 @@ For shared HTTP error responses and status-code conventions, see [Error conventi
 
 ## Main API routes
 
-| Method | Route                           | Purpose                                                          |
-| ------ | ------------------------------- | ---------------------------------------------------------------- |
-| `GET`  | `/`                             | Basic service response used for readiness checks                 |
-| `POST` | `/generate`                     | Queue lesson script, narration, video, and subtitle generation   |
-| `POST` | `/generate-quiz`                | Generate a multiple-choice quiz from lesson text                 |
-| `POST` | `/explain-code`                 | Explain, debug, or optimize submitted code                       |
-| `GET`  | `/status/{job_id}`              | Return generation status and generated asset metadata            |
-| `GET`  | `/transcript/{filename}`        | Return a generated transcript                                    |
-| `POST` | `/generate-syllabus`            | Generate a structured course syllabus                            |
-| `POST` | `/generate-flashcards`          | Generate study flashcards from a lesson transcript               |
-| `POST` | `/chunk-text`                   | Preview structure-aware chunks for submitted document text       |
-| `GET`  | `/voices`                       | Return available narration voices                                |
-| `GET`  | `/video-stream/{filename}`      | Serve a local generated video when cloud delivery is unavailable |
-| `GET`  | `/transcript-stream/{filename}` | Serve a local transcript file                                    |
+| Method | Route | Purpose |
+| ------ | ----- | ------- |
+| `GET` | `/` | Basic service response used for readiness checks |
+| `POST` | `/generate` | Queue lesson script, narration, video, and subtitle generation |
+| `POST` | `/generate-quiz` | Generate a multiple-choice quiz from lesson text |
+| `POST` | `/generate-summary` | Generate a lesson summary with an optional reading level |
+| `POST` | `/explain-code` | Explain, debug, or optimize submitted code |
+| `GET` | `/status/{job_id}` | Return generation status and generated asset metadata |
+| `GET` | `/transcript/{filename}` | Return a generated transcript |
+| `POST` | `/generate-syllabus` | Generate a structured course syllabus |
+| `POST` | `/generate-flashcards` | Generate study flashcards from a lesson transcript |
+| `POST` | `/chunk-text` | Preview structure-aware chunks for submitted document text |
+| `GET` | `/voices` | Return available narration voices |
+| `GET` | `/video-stream/{filename}` | Serve a local generated video when cloud delivery is unavailable |
+| `GET` | `/transcript-stream/{filename}` | Serve a local transcript file |
 
 Use the running service's FastAPI documentation for the current request and response schemas.
 
@@ -28,10 +29,10 @@ The authenticated user API also exposes `POST /api/ai/chunk-text`, which proxies
 
 The FastAPI service provides two routes for accessing generated media files.
 
-| Method | Route                           | Description                                                   |
-| ------ | ------------------------------- | ------------------------------------------------------------- |
-| GET    | `/video-stream/{filename}`      | Serves generated videos and locally available subtitle files. |
-| GET    | `/transcript-stream/{filename}` | Serves generated transcript text files.                       |
+| Method | Route | Description |
+| ------ | ----- | ----------- |
+| GET | `/video-stream/{filename}` | Serves generated videos and locally available subtitle files. |
+| GET | `/transcript-stream/{filename}` | Serves generated transcript text files. |
 
 #### Video Streaming
 
@@ -71,10 +72,10 @@ Generated media is stored locally during processing.
 
 `GET /voices` returns every registered voice by default. Narrow the list with optional query parameters:
 
-| Parameter  | Example             | Behavior                             |
-| ---------- | ------------------- | ------------------------------------ |
+| Parameter | Example | Behavior |
+| ---------- | ------- | -------- |
 | `language` | `?language=Spanish` | Only voices whose `language` matches |
-| `gender`   | `?gender=Female`    | Only voices whose `gender` matches   |
+| `gender` | `?gender=Female` | Only voices whose `gender` matches |
 
 - Matching is case-insensitive, so `?language=spanish` and `?language=Spanish` are equivalent.
 - When both parameters are given, a voice must match both: `?language=English&gender=Male`.
@@ -84,6 +85,51 @@ Generated media is stored locally during processing.
 ```bash
 curl "http://localhost:8000/voices?language=English&gender=Female"
 ```
+
+## Lesson Summary Generation
+
+The `POST /generate-summary` endpoint generates an introduction and key concepts for a given topic. It supports optional reading-level customization.
+
+### Request body
+
+```json
+{
+  "topic": "Python programming",
+  "reading_level": "beginner"
+}
+```
+
+### Request fields
+
+| Field | Required | Description |
+| ----- | -------- | ----------- |
+| `topic` | Yes | Lesson topic (1–200 characters). |
+| `reading_level` | No | Reading level: `beginner`, `intermediate`, or `advanced`. |
+
+### Supported reading levels
+
+- **beginner:** Uses simple language, everyday examples, and minimal technical jargon.
+- **intermediate:** Uses technical terminology with supporting explanations.
+- **advanced:** Provides in-depth concepts, technical details, and mathematical foundations where relevant.
+
+The `reading_level` field is optional. If omitted, the existing default prompt behavior is preserved.
+
+Unsupported reading-level values, including `expert` and an empty string, return HTTP 422.
+
+### Response body
+
+```json
+{
+  "introduction": "An introduction to Python programming.",
+  "key_concepts": [
+    "Python syntax",
+    "Variables",
+    "Data types"
+  ]
+}
+```
+
+The response schema remains unchanged regardless of the selected reading level.
 
 ## Generation workflow
 
@@ -123,28 +169,21 @@ Supported levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`.
 
 ## Troubleshooting
 
-| Problem                                | Resolution                                                                                                             |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| AI environment file is missing         | Copy `ai_service/backend/.env.example` to `ai_service/backend/.env`, add `GEMINI_API_KEY`, then run `npm run setup:ai` |
-| `GEMINI_API_KEY` is not configured     | Add a real Gemini key without sharing it, then rerun setup                                                             |
-| FFmpeg or ffprobe is unavailable       | Install FFmpeg (includes ffprobe), ensure both are on `PATH`, restart the terminal, and run `npm run setup:ai`         |
-| Redis or Memurai warning               | Start a Redis-compatible service on port `6379`; queued video generation requires it                                   |
-| D-ID configuration is missing          | The service uses the local FFmpeg fallback renderer                                                                    |
-| Cloudinary configuration is incomplete | Cloud delivery is disabled and the supported local delivery path is used                                               |
-| Video remains in processing state      | Review `[AI/API]` output and the User API queue logs for the first failed generation step                              |
+| Problem | Resolution |
+| ------- | ---------- |
+| AI environment file is missing | Copy `ai_service/backend/.env.example` to `ai_service/backend/.env`, add `GEMINI_API_KEY`, then run `npm run setup:ai` |
+| `GEMINI_API_KEY` is not configured | Add a real Gemini key without sharing it, then rerun setup |
+| FFmpeg or ffprobe is unavailable | Install FFmpeg (includes ffprobe), ensure both are on `PATH`, restart the terminal, and run `npm run setup:ai` |
+| Redis or Memurai warning | Start a Redis-compatible service on port `6379`; queued video generation requires it |
+| D-ID configuration is missing | The service uses the local FFmpeg fallback renderer |
+| Cloudinary configuration is incomplete | Cloud delivery is disabled and the supported local delivery path is used |
+| Video remains in processing state | Review `[AI/API]` output and the User API queue logs for the first failed generation step |
 
 ## Security notes
 
-Lesson, syllabus, quiz, and flashcard generation send fixed task instructions in
-the provider's system-instruction field and caller-controlled values as a
-separate, JSON-serialized user message. The system instructions tell the model
-to treat JSON values as untrusted content rather than instructions. JSON
-serialization preserves input as data but cannot guarantee resistance to every
-prompt injection.
+Lesson, syllabus, quiz, and flashcard generation send fixed task instructions in the provider's system-instruction field and caller-controlled values as a separate, JSON-serialized user message. The system instructions tell the model to treat JSON values as untrusted content rather than instructions. JSON serialization preserves input as data but cannot guarantee resistance to every prompt injection.
 
-Lesson preferences are validated against the supported fields
-`explanation_type`, `learning_style`, `teaching_pace`, `example_type`, and
-`focus_area`; unknown keys are rejected.
+Lesson preferences are validated against the supported fields `explanation_type`, `learning_style`, `teaching_pace`, `example_type`, and `focus_area`; unknown keys are rejected.
 
 - Never commit `.env` files, provider keys, database credentials, or generated authentication tokens.
 - Do not print raw request objects, generated secrets, full credential values, or provider authorization headers.
