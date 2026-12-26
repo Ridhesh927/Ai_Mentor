@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useRef } from "react";
 import { apiFetch } from "../lib/api";
 
-const TRACKING_INTERVAL = 60 * 1000; // 60 seconds
+const TRACKING_INTERVAL = 60 * 1000; // Save active study time every 60 seconds
+
+/**
+ * Format the current date as YYYY-MM-DD using the user's local timezone.
+ * This avoids UTC date shifts when the backend groups sessions by calendar day.
+ */
+const getLocalDate = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
 
 /**
  * Tracks active study time and records it through the analytics API.
@@ -18,7 +31,10 @@ const useStudySessionTracker = () => {
 
   /**
    * Save accumulated study time.
-   * Backend expects hours, not seconds or minutes.
+   *
+   * The API expects `hours`, so elapsed seconds are converted to hours.
+   * If a request fails, its time is restored instead of silently discarded.
+   * A later interval or stop event can then retry the pending time.
    */
   const saveStudyTime = useCallback(async () => {
     if (
@@ -31,36 +47,30 @@ const useStudySessionTracker = () => {
     requestInProgressRef.current = true;
 
     try {
-      // Process accumulated time sequentially.
+      // Continue processing batches that accumulated while a request was pending.
       while (elapsedSecondsRef.current > 0) {
         const secondsToSave = elapsedSecondsRef.current;
-
-        // Reset the batch before sending the request.
         elapsedSecondsRef.current = 0;
 
         try {
-          const hours = secondsToSave / 3600;
-
-          const response = await apiFetch(
-            "/api/analytics/study-session",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                hours,
-                date: new Date().toISOString(),
-              }),
+          const response = await apiFetch("/api/analytics/study-session", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
             },
-          );
+            body: JSON.stringify({
+              hours: secondsToSave / 3600,
+              date: getLocalDate(),
+            }),
+          });
 
-          if (!response.ok) {
+          if (!response?.ok) {
             throw new Error("Study session could not be saved");
           }
         } catch {
-          // Tracking failures must not interrupt video playback.
-          // Failed batches are intentionally ignored.
+          // Keep the unsaved time for a later retry.
+          elapsedSecondsRef.current += secondsToSave;
+          break;
         }
       }
     } finally {
@@ -69,7 +79,7 @@ const useStudySessionTracker = () => {
   }, []);
 
   /**
-   * Calculate time spent actively watching the video.
+   * Add time elapsed since the previous tracking checkpoint.
    */
   const accumulateTime = useCallback(() => {
     if (
@@ -80,20 +90,23 @@ const useStudySessionTracker = () => {
     }
 
     const now = Date.now();
+    const elapsedSeconds = (now - lastStartTimeRef.current) / 1000;
 
-    const elapsedSeconds =
-      (now - lastStartTimeRef.current) / 1000;
-
-    elapsedSecondsRef.current += elapsedSeconds;
+    if (elapsedSeconds > 0) {
+      elapsedSecondsRef.current += elapsedSeconds;
+    }
 
     lastStartTimeRef.current = now;
   }, []);
 
   /**
-   * Start tracking when video playback begins.
+   * Start tracking only when the video is actually playing.
+   * Repeated play/playing events do not create duplicate timers.
    */
   const startTracking = useCallback(() => {
-    if (isTrackingRef.current) return;
+    if (isTrackingRef.current) {
+      return;
+    }
 
     isTrackingRef.current = true;
     lastStartTimeRef.current = Date.now();
@@ -105,28 +118,30 @@ const useStudySessionTracker = () => {
   }, [accumulateTime, saveStudyTime]);
 
   /**
-   * Stop tracking when video is paused or ended.
+   * Stop tracking and immediately attempt to save the remaining time.
    */
   const stopTracking = useCallback(() => {
-    if (!isTrackingRef.current) return;
+    if (!isTrackingRef.current) {
+      // A previous request may have failed and left time pending.
+      void saveStudyTime();
+      return;
+    }
 
-    // Capture remaining playback time.
     accumulateTime();
 
     isTrackingRef.current = false;
     lastStartTimeRef.current = null;
 
-    if (timerRef.current) {
+    if (timerRef.current !== null) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
 
-    // Immediately save accumulated study time.
     void saveStudyTime();
   }, [accumulateTime, saveStudyTime]);
 
   /**
-   * Cleanup when VideoPlayer unmounts.
+   * Stop the timer when the hook's component unmounts.
    */
   useEffect(() => {
     return () => {
@@ -137,12 +152,12 @@ const useStudySessionTracker = () => {
       isTrackingRef.current = false;
       lastStartTimeRef.current = null;
 
-      if (timerRef.current) {
+      if (timerRef.current !== null) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
 
-      // Attempt to save remaining study time.
+      // Best-effort save. The API request may not finish if the page closes.
       void saveStudyTime();
     };
   }, [accumulateTime, saveStudyTime]);
@@ -154,3 +169,4 @@ const useStudySessionTracker = () => {
 };
 
 export default useStudySessionTracker;
+

@@ -4,6 +4,7 @@ import GenerationFailure from "./GenerationFailure";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import useStudySessionTracker from "../hooks/studySessionTracker";
+import usePlaybackUrl from "../hooks/usePlaybackUrl";
 import {
   Play,
   Pause,
@@ -48,7 +49,7 @@ export default function VideoPlayer({
 }) {
   const { t } = useTranslation();
 
-  // Study session tracking
+  // Study session tracking.
   const { startTracking, stopTracking } = useStudySessionTracker();
 
   const [media, setMedia] = useState({
@@ -73,7 +74,9 @@ export default function VideoPlayer({
     try {
       return {
         ...defaultCaptionPreferences,
-        ...JSON.parse(localStorage.getItem(CAPTION_PREFERENCES_KEY) || "{}"),
+        ...JSON.parse(
+          localStorage.getItem(CAPTION_PREFERENCES_KEY) || "{}",
+        ),
       };
     } catch {
       return defaultCaptionPreferences;
@@ -109,9 +112,33 @@ export default function VideoPlayer({
 
   const timer = useRef(null);
 
-  const source = selectedCelebrity ? aiVideoUrl : null;
-  const generating = !!isAIVideoLoading && !source;
-  const failed = !!source && media.source === source && media.failed;
+  // Keep the latest stopTracking callback available to unmount cleanup.
+  const stopTrackingRef = useRef(stopTracking);
+
+  useEffect(() => {
+    stopTrackingRef.current = stopTracking;
+  }, [stopTracking]);
+
+  useEffect(() => {
+    return () => {
+      stopTrackingRef.current?.();
+      clearTimeout(timer.current);
+    };
+  }, []);
+
+  // Resolve the playback URL and preserve loading/error/retry handling.
+  const {
+    source,
+    loading,
+    error,
+    retry,
+  } = usePlaybackUrl(selectedCelebrity ? aiVideoUrl : null);
+
+  const generating = loading || (!!isAIVideoLoading && !source);
+
+  const failed =
+    error || (!!source && media.source === source && media.failed);
+
   const buffering =
     !!source && media.source === source && media.buffering && !failed;
 
@@ -149,8 +176,7 @@ export default function VideoPlayer({
       ...values,
     }));
 
-  useEffect(() => () => clearTimeout(timer.current), []);
-
+  // Keep playback synchronized with the parent component's play state.
   useEffect(() => {
     const video = videoRef?.current;
 
@@ -159,10 +185,11 @@ export default function VideoPlayer({
     let active = true;
 
     if (isPlaying && !playbackBlocked && !generating) {
-      video.play()?.catch((error) => {
+      video.play()?.catch((playError) => {
         if (!active) return;
 
-        console.warn("Playback unavailable:", error);
+        console.warn("Playback unavailable:", playError);
+        stopTracking();
         onPlaybackChange?.(false);
       });
     } else {
@@ -179,6 +206,7 @@ export default function VideoPlayer({
     onPlaybackChange,
     playbackBlocked,
     generating,
+    stopTracking,
   ]);
 
   const seekTo = (seconds) => {
@@ -263,27 +291,33 @@ export default function VideoPlayer({
           })
         }
         onEnded={(event) => {
-          // Stop tracking when the video ends
           stopTracking();
-
           onPlaybackChange?.(false);
           onEnded?.(event);
         }}
         onPlay={() => {
-          if (playbackBlocked || generating) {
-            // Do not track blocked playback
+          if (playbackBlocked || generating || failed) {
             stopTracking();
             videoRef.current?.pause();
-          } else {
-            // Start tracking when video actually starts playing
-            startTracking();
-            onPlaybackChange?.(true);
+            return;
           }
+
+          // onPlay can fire before media playback actually begins.
+          onPlaybackChange?.(true);
+        }}
+        onPlaying={() => {
+          if (playbackBlocked || generating || failed) {
+            stopTracking();
+            videoRef.current?.pause();
+            return;
+          }
+
+          // Count study time only while the video is actually playing.
+          startTracking();
+          onPlaybackChange?.(true);
         }}
         onPause={() => {
-          // Save accumulated study time when paused
           stopTracking();
-
           onPlaybackChange?.(false);
         }}
         onTimeUpdate={handleProgress}
@@ -293,12 +327,14 @@ export default function VideoPlayer({
           syncBuffered(event);
         }}
         onProgress={syncBuffered}
-        onWaiting={() => updateMedia({ buffering: true })}
+        onWaiting={() => {
+          // Buffering time must not be counted as active study time.
+          stopTracking();
+          updateMedia({ buffering: true });
+        }}
         onCanPlay={() => updateMedia({ buffering: false })}
-        onPlaying={() => updateMedia({ buffering: false })}
         onLoadedData={() => updateMedia({ buffering: false })}
         onError={() => {
-          // Stop tracking if video playback fails
           stopTracking();
 
           if (!source) return;
@@ -358,6 +394,8 @@ export default function VideoPlayer({
                 failed: false,
                 buffering: true,
               });
+
+              if (retry) return retry();
 
               videoRef.current?.load();
             }}

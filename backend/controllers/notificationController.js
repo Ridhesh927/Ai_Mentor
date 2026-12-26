@@ -1,11 +1,10 @@
 import Notification from "../models/Notification.js";
 import { sendServerError, describeError } from "../utils/apiError.js";
-import { AppError, NotFoundError, forwardError } from "../utils/error.js";
 
 // @desc    Get unread notification count
 // @route   GET /api/notifications/unread-count
 // @access  Private
-export const getUnreadCount = async (req, res, next) => {
+export const getUnreadCount = async (req, res, _next) => {
   try {
     const count = await Notification.count({
       where: {
@@ -20,7 +19,7 @@ export const getUnreadCount = async (req, res, next) => {
   }
 };
 
-export const getNotifications = async (req, res, next) => {
+export const getNotifications = async (req, res, _next) => {
   try {
     const notifications = await Notification.findAll({
       where: { userId: req.user.id },
@@ -37,7 +36,7 @@ export const getNotifications = async (req, res, next) => {
 // @desc    Mark notification as read
 // @route   PATCH /api/notifications/:id/read
 // @access  Private
-export const markAsRead = async (req, res, next) => {
+export const markAsRead = async (req, res, _next) => {
   try {
     const notification = await Notification.findOne({
       where: { id: req.params.id, userId: req.user.id },
@@ -63,7 +62,7 @@ export const markAsRead = async (req, res, next) => {
 // @desc    Mark all notifications as read
 // @route   PATCH /api/notifications/read-all
 // @access  Private
-export const markAllAsRead = async (req, res, next) => {
+export const markAllAsRead = async (req, res, _next) => {
   try {
     await Notification.update({ unread: false }, { where: { userId: req.user.id, unread: true } });
 
@@ -76,7 +75,7 @@ export const markAllAsRead = async (req, res, next) => {
 // @desc    Clear all notifications
 // @route   DELETE /api/notifications/clear
 // @access  Private
-export const clearAll = async (req, res, next) => {
+export const clearAll = async (req, res, _next) => {
   try {
     await Notification.destroy({
       where: { userId: req.user.id },
