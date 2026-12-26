@@ -86,15 +86,15 @@ function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-       <div className="lg:col-span-8">
-         <PlatformAnalyticsChart analyticsData={stats?.analytics} />
-       </div>
+        <div className="lg:col-span-8">
+          <PlatformAnalyticsChart analyticsData={stats?.analytics} />
+        </div>
 
-       <div className="lg:col-span-4">
-        <TopPerformingCourses />
-       </div>
-  </div>
- </div>
+        <div className="lg:col-span-4">
+          <TopPerformingCourses />
+        </div>
+      </div>
+    </div>
   );
 }
 
