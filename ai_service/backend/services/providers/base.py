@@ -229,6 +229,7 @@ class BaseAIProvider(ABC):
                 error=short_error(json_error),
             )
             raise
+
     # -------------------------------------------------------- template methods
 
     def generate_lesson_script(self, data: LessonRequest) -> tuple[str, str, str]:

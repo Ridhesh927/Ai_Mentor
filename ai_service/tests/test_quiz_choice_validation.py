@@ -88,23 +88,19 @@ def test_invalid_quiz_choices_trigger_retry():
         ]
     }
 
-    with patch(
-        "backend.services.providers.gemini_provider.generate_gemini_content",
-        return_value=SimpleNamespace(text=json.dumps(invalid_data)),
-    ) as gemini, patch(
-        "backend.services.providers.groq_provider.generate_groq_content",
-        return_value=SimpleNamespace(
-            choices=[
-                SimpleNamespace(
-                    message=SimpleNamespace(content=json.dumps(valid_data))
-                )
-            ]
-        ),
-    ) as groq:
-
-        result = manager.generate_quiz(
-            QuizRequest(lesson="A lesson about planets.")
-        )
+    with (
+        patch(
+            "backend.services.providers.gemini_provider.generate_gemini_content",
+            return_value=SimpleNamespace(text=json.dumps(invalid_data)),
+        ) as gemini,
+        patch(
+            "backend.services.providers.groq_provider.generate_groq_content",
+            return_value=SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(valid_data)))]
+            ),
+        ) as groq,
+    ):
+        result = manager.generate_quiz(QuizRequest(lesson="A lesson about planets."))
 
     assert isinstance(result, QuizResponse)
     assert gemini.call_count == 1
@@ -200,9 +196,7 @@ def test_invalid_quiz_choices_from_both_providers_retry_then_raise_503():
         patch(
             "backend.services.providers.groq_provider.generate_groq_content",
             return_value=SimpleNamespace(
-                choices=[
-                    SimpleNamespace(message=SimpleNamespace(content=json.dumps(invalid_data)))
-                ]
+                choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(invalid_data)))]
             ),
         ) as groq,
     ):
