@@ -159,6 +159,8 @@ The development runner:
 
 The local AI API is available at `http://127.0.0.1:8000`. Interactive FastAPI documentation is available at `http://127.0.0.1:8000/docs`. The Node.js backend must use `AI_SERVICE_URL=http://127.0.0.1:8000`.
 
+For the endpoint index, implementation locations, and related guides, see the [AI Service API Reference](../docs/ai_service/api-reference.md).
+
 For direct debugging only, the underlying entry point is `ai_service/backend/graceful_server.py`.
 
 ## Main API routes
