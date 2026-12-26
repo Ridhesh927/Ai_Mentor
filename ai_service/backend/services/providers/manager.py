@@ -246,6 +246,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
     raise HTTPException(status_code=503, detail="Failed to generate flashcards")
 
 
+
 def generate_summary(data: SummaryRequest) -> SummaryResponse:
     """Generate an introduction and key concepts using Gemini with Groq fallback."""
     system_instruction = f"""
@@ -258,8 +259,13 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
       "key_concepts": ["Concept 1", "Concept 2"]
     }}
 
-    Provide 5 to 8 key concepts. Each key concept must be a short, distinct
-    phrase or a single sentence. Do not include any other fields.
+    Requirements:
+    - The introduction must contain between 1 and 1000 characters.
+    - Provide 5 to 8 key concepts.
+    - Each key concept must contain between 1 and 250 characters.
+    - Each key concept must be a short, distinct phrase or a single sentence.
+    - Do not include empty or duplicate concepts.
+    - Do not include any other fields.
     """
     user_data = {"topic": data.topic}
 
@@ -302,7 +308,6 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
             )
 
     raise HTTPException(status_code=503, detail="Failed to generate summary")
-
 
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""
