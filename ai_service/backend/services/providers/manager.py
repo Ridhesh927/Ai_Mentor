@@ -7,7 +7,6 @@ from fastapi import HTTPException
 import httpx
 from groq import APITimeoutError
 
-from backend.config import LLM_TIMEOUT_SECONDS
 from backend.schemas.lessons import (
     ExplainCodeRequest,
     Flashcard,
