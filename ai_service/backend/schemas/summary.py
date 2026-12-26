@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
@@ -17,17 +16,9 @@ class SummaryRequest(BaseModel):
 
 
 class SummaryResponse(BaseModel):
-    introduction: str = Field(
-        ...,
-        min_length=1,
-        max_length=1000
-    )
+    introduction: str = Field(..., min_length=1, max_length=1000)
 
-    key_concepts: list[str] = Field(
-        ...,
-        min_length=1,
-        max_length=8
-    )
+    key_concepts: list[str] = Field(..., min_length=1, max_length=8)
 
     @field_validator("introduction")
     @classmethod
@@ -43,9 +34,7 @@ class SummaryResponse(BaseModel):
     @classmethod
     def check_concept_count(cls, value: list[str]) -> list[str]:
         if isinstance(value, list) and len(value) > 8:
-            raise ValueError(
-                "key_concepts cannot contain more than 8 items"
-            )
+            raise ValueError("key_concepts cannot contain more than 8 items")
 
         return value
 
@@ -62,9 +51,7 @@ class SummaryResponse(BaseModel):
                 continue
 
             if len(concept) > 250:
-                raise ValueError(
-                    "Each key concept must not exceed 250 characters"
-                )
+                raise ValueError("Each key concept must not exceed 250 characters")
 
             normalized = concept.casefold()
 
@@ -75,8 +62,6 @@ class SummaryResponse(BaseModel):
             cleaned.append(concept)
 
         if not cleaned:
-            raise ValueError(
-                "key_concepts must contain at least one item"
-            )
+            raise ValueError("key_concepts must contain at least one item")
 
         return cleaned

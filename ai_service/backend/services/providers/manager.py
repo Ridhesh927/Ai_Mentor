@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -240,18 +239,10 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                     text = text[:-3]
 
             flashcard_data = json.loads(text.strip())
-            if (
-                not isinstance(flashcard_data, list)
-                or len(flashcard_data) != data.count
-            ):
-                raise ValueError(
-                    f"Expected exactly {data.count} flashcards."
-                )
+            if not isinstance(flashcard_data, list) or len(flashcard_data) != data.count:
+                raise ValueError(f"Expected exactly {data.count} flashcards.")
 
-            cards = [
-                Flashcard.model_validate(card)
-                for card in flashcard_data
-            ]
+            cards = [Flashcard.model_validate(card) for card in flashcard_data]
             if len({card.front.strip().casefold() for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
 
