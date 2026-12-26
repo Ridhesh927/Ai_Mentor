@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 from typing import Any
+
 from fastapi import HTTPException
 
-from backend.config import GEMINI_MODEL, LLM_TIMEOUT_SECONDS
+from backend.config import LLM_TIMEOUT_SECONDS
 from backend.schemas.lessons import (
     ExplainCodeRequest,
     Flashcard,
@@ -16,27 +17,21 @@ from backend.schemas.lessons import (
     SyllabusRequest,
 )
 from backend.schemas.summary import SummaryRequest, SummaryResponse
-from backend.services.providers.base import (
-    UNTRUSTED_INPUT_INSTRUCTION,
-    serialize_user_data,
-)
+from backend.services.providers.base import UNTRUSTED_INPUT_INSTRUCTION
 from backend.services.providers.gemini_provider import (
     GeminiProvider,
-    gemini_client,
     generate_gemini_content,
-    get_gemini_client,
 )
 from backend.services.providers.groq_provider import (
     GroqProvider,
-    groq_client,
     generate_groq_content,
     get_groq_client,
 )
-from backend.utils.logging_utils import log_event, short_error
 from backend.services.providers.validation import (
     ProviderGenerationError,
     validate_lesson_script,
 )
+from backend.utils.logging_utils import log_event, short_error
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +131,11 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                log_event("WARN", "Gemini quiz generation failed", error=short_error(gemini_error))
+                log_event(
+                    "WARN",
+                    "Gemini quiz generation failed",
+                    error=short_error(gemini_error),
+                )
                 log_event("RUN", "Trying Groq fallback")
 
                 try:
@@ -154,6 +153,7 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
                         error=short_error(groq_error),
                     )
                     return {"questions": []}
+
                 text = groq_response.choices[0].message.content.strip()
 
             if text.startswith("```json"):
@@ -179,8 +179,13 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
             log_event("OK", "Quiz generated and validated")
             return validated_quiz
 
-        except Exception as e:
-            log_event("WARN", "Quiz generation attempt failed", attempt=attempt + 1, error=short_error(e))
+        except Exception as error:
+            log_event(
+                "WARN",
+                "Quiz generation attempt failed",
+                attempt=attempt + 1,
+                error=short_error(error),
+            )
             if attempt == 1:
                 return {"questions": []}
 
@@ -214,7 +219,10 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                logger.warning("Gemini flashcard generation failed: %s", gemini_error)
+                logger.warning(
+                    "Gemini flashcard generation failed: %s",
+                    gemini_error,
+                )
                 if not get_groq_client():
                     raise
                 groq_response = generate_groq_content(
@@ -244,15 +252,44 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
             ]
         except Exception as error:
             logger.warning(
-                "Flashcard generation attempt %s failed: %s", attempt + 1, error
+                "Flashcard generation attempt %s failed: %s",
+                attempt + 1,
+                error,
             )
 
-    raise HTTPException(status_code=503, detail="Failed to generate flashcards")
+    raise HTTPException(
+        status_code=503,
+        detail="Failed to generate flashcards",
+    )
 
 
 def generate_summary(data: SummaryRequest) -> SummaryResponse:
     """Generate an introduction and key concepts using Gemini with Groq fallback."""
-    system_instruction = f"""
+    reading_level_instructions = {
+        "beginner": (
+            "Use simple, beginner-friendly language. Explain unfamiliar terms "
+            "in everyday words, include relatable examples where useful, and "
+            "avoid unnecessary technical jargon."
+        ),
+        "intermediate": (
+            "Use appropriate technical terminology and provide supporting "
+            "explanations so learners can understand the concepts clearly."
+        ),
+        "advanced": (
+            "Provide an in-depth and rigorous explanation. Include technical "
+            "details, nuanced concepts, and mathematical foundations where "
+            "relevant. Assume familiarity with the fundamentals."
+        ),
+    }
+
+    reading_level_instruction = ""
+    if data.reading_level is not None:
+        reading_level_instruction = (
+            "\n\nReading level requirements:\n" + reading_level_instructions[data.reading_level]
+        )
+
+    system_instruction = (
+        f"""
     {UNTRUSTED_INPUT_INSTRUCTION}
 
     Write a lesson summary for the topic in the JSON data. Respond with ONLY a
@@ -262,16 +299,27 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
       "key_concepts": ["Concept 1", "Concept 2"]
     }}
 
-    Provide 5 to 8 key concepts. Each key concept must be a short, distinct
-    phrase or a single sentence. Do not include any other fields.
+    Requirements:
+    - The introduction must contain between 1 and 1000 characters.
+    - Provide 5 to 8 key concepts.
+    - Each key concept must contain between 1 and 250 characters.
+    - Each key concept must be a short, distinct phrase or a single sentence.
+    - Do not include empty or duplicate concepts.
+    - Do not include any other fields.
     """
+        + reading_level_instruction
+    )
+
     user_data = {"topic": data.topic}
 
     for attempt in range(2):
         try:
             log_event("RUN", "Generating summary", attempt=f"{attempt + 1}/2")
             try:
-                response = generate_gemini_content(system_instruction, user_data)
+                response = generate_gemini_content(
+                    system_instruction,
+                    user_data,
+                )
                 text = response.text.strip()
             except Exception as gemini_error:
                 log_event(
@@ -297,6 +345,7 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
             summary = SummaryResponse.model_validate(json.loads(text.strip()))
             log_event("OK", "Summary generated and validated")
             return summary
+
         except Exception as error:
             log_event(
                 "WARN",
@@ -305,7 +354,10 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
                 error=short_error(error),
             )
 
-    raise HTTPException(status_code=503, detail="Failed to generate summary")
+    raise HTTPException(
+        status_code=503,
+        detail="Failed to generate summary",
+    )
 
 
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:

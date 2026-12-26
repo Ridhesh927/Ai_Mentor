@@ -2,15 +2,42 @@ import { Course, AdminNotification, Module, Lesson, User } from "../models/index
 import { Op, Sequelize } from "sequelize";
 import { generateCourseSyllabus } from "./syllabusController.js";
 import { sendServerError } from "../utils/apiError.js";
-
-// Valid status values
-const VALID_STATUSES = ["published", "disabled", "deleted"];
+import { changeCourseStatus, CourseStateError } from "../services/courseStateService.js";
 
 /**
  * @desc    Get all courses (admin sees ALL statuses)
  * @route   GET /api/admin/courses
  * @access  Private
  */
+const normalizeOrderValue = (value) => {
+  if (value === null || value === undefined || value === "") {
+    return Number.POSITIVE_INFINITY;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : Number.POSITIVE_INFINITY;
+};
+
+const normalizeTimestamp = (value) => {
+  if (!value) return Number.POSITIVE_INFINITY;
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+};
+
+const compareByOrderThenCreatedAtThenId = (a, b) => {
+  const orderDiff = normalizeOrderValue(a?.order) - normalizeOrderValue(b?.order);
+  if (orderDiff !== 0) return orderDiff;
+
+  const timeDiff = normalizeTimestamp(a?.createdAt) - normalizeTimestamp(b?.createdAt);
+  if (timeDiff !== 0) return timeDiff;
+
+  const idA = Number(a?.id);
+  const idB = Number(b?.id);
+  if (Number.isFinite(idA) && Number.isFinite(idB) && idA !== idB) {
+    return idA - idB;
+  }
+  return String(a?.id ?? "").localeCompare(String(b?.id ?? ""));
+};
+
 export const getAllCourses = async (req, res) => {
   try {
     const { search } = req.query;
@@ -68,52 +95,23 @@ export const createCourse = async (req, res) => {
 /**
  * @desc    Update course status (published / disabled / deleted)
  * @route   PATCH /api/admin/courses/:id/status
- * @access  Private (delete requires superadmin)
+ * @body    { status, expectedUpdatedAt? }
+ * @access  Private (delete and restore require superadmin)
+ *
+ * The change runs in a transaction with a row lock, validates the transition
+ * on the server, rejects stale updates when expectedUpdatedAt is sent, and
+ * notifies admins only after the change has been committed.
  */
 export const updateCourseStatus = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { status } = req.body;
-
-    // Validate status value
-    if (!status || !VALID_STATUSES.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}`,
-      });
-    }
-
-    // Soft-deleting requires superadmin
-    if (status === "deleted" && req.admin.role !== "superadmin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only superadmin can soft-delete courses",
-      });
-    }
-
-    const course = await Course.findByPk(id);
-    if (!course) {
-      return res.status(404).json({ success: false, message: "Course not found" });
-    }
-
-    // Update status
-    course.status = status;
-    await course.save();
-
-    // 🔔 Create notification for the status change
-    const statusLabels = {
-      published: "Published",
-      disabled: "Disabled",
-      deleted: "Soft Deleted",
-    };
-    AdminNotification.create({
-      title: `Course ${statusLabels[status] || status}`,
-      message: `"${course.title}" has been set to ${statusLabels[status] || status}.`,
-      type: "course",
-      unread: true,
-    }).catch((err) => console.error("Notification error:", err.message));
-
-    console.log(`✅ Course ${id} status changed to: ${status}`);
+    const { status, expectedUpdatedAt } = req.body ?? {};
+    const { course } = await changeCourseStatus({
+      courseId: req.params.id,
+      status,
+      actorRole: req.admin?.role,
+      actorId: req.admin?.id,
+      expectedUpdatedAt,
+    });
 
     res.status(200).json({
       success: true,
@@ -121,6 +119,9 @@ export const updateCourseStatus = async (req, res) => {
       data: course,
     });
   } catch (error) {
+    if (error instanceof CourseStateError) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
     return sendServerError(req, res, error, "courseController.updateCourseStatus");
   }
 };
@@ -308,6 +309,7 @@ export const getCourseSyllabus = async (req, res) => {
       order: [
         ["order", "ASC"],
         ["createdAt", "ASC"],
+        ["id", "ASC"],
       ],
       include: [
         {
@@ -321,12 +323,11 @@ export const getCourseSyllabus = async (req, res) => {
     const formattedModules = modules.map((mod) => {
       const plainMod = mod.get({ plain: true });
       if (plainMod.lessons) {
-        plainMod.lessons.sort(
-          (a, b) => a.order - b.order || new Date(a.createdAt) - new Date(b.createdAt),
-        );
+        plainMod.lessons.sort(compareByOrderThenCreatedAtThenId);
       }
       return plainMod;
     });
+    formattedModules.sort(compareByOrderThenCreatedAtThenId);
 
     res.json({
       modules: formattedModules,
