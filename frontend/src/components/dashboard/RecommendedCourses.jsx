@@ -51,12 +51,8 @@ const RecommendedCourses = () => {
         <div className="flex items-start gap-2">
           <Sparkles className="mt-1 h-4 w-4 shrink-0 text-amber-500" />
           <div>
-            <h2 className="text-sm font-extrabold text-main">
-              Recommended For You
-            </h2>
-            <p className="mt-1 text-xs text-muted">
-              Based on your interests and learning history
-            </p>
+            <h2 className="text-sm font-extrabold text-main">Recommended For You</h2>
+            <p className="mt-1 text-xs text-muted">Based on your interests and learning history</p>
           </div>
         </div>
 
@@ -83,9 +79,7 @@ const RecommendedCourses = () => {
             </div>
 
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-xs font-bold text-main">
-                {course.title}
-              </h3>
+              <h3 className="truncate text-xs font-bold text-main">{course.title}</h3>
               <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
                 <Signal className="h-3 w-3 shrink-0" />
                 <span className="truncate">{course.level}</span>

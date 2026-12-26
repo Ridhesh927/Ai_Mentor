@@ -397,7 +397,6 @@ const Dashboard = () => {
             <UpcomingLiveSession sessions={upcomingSessions} />
             <QuickActions />
             <RecommendedCourses />
-
           </div>
         </div>
 
