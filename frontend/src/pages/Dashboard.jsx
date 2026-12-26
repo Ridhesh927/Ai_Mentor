@@ -24,6 +24,7 @@ import MeetAiMentorCard from "../components/dashboard/MeetAiMentorCard";
 import TodaysLearningPlan from "../components/dashboard/TodaysLearningPlan";
 import RecentActivityCard from "../components/dashboard/RecentActivityCard";
 import QuickActions from "../components/dashboard/QuickActions";
+import RecommendedCourses from "../components/dashboard/RecommendedCourses";
 import DashboardHero from "../components/DashboardHero";
 import AILessonBanner from "../components/AILessonBanner";
 import UpcomingLiveSession from "../components/UpcomingLiveSession";

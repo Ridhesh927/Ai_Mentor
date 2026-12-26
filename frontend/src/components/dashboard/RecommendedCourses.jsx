@@ -50,12 +50,10 @@ const RecommendedCourses = () => {
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex items-start gap-2">
           <Sparkles className="mt-1 h-4 w-4 shrink-0 text-amber-500" />
-
           <div>
             <h2 className="text-sm font-extrabold text-main">
               Recommended For You
             </h2>
-
             <p className="mt-1 text-xs text-muted">
               Based on your interests and learning history
             </p>
@@ -76,8 +74,9 @@ const RecommendedCourses = () => {
         {recommendedCourses.map((course) => (
           <div
             key={course.id}
-           className="flex min-w-0 flex-[1_1_105px] items-center gap-2 rounded-xl border border-border bg-canvas-alt p-2"
-            
+            className="flex min-w-0 flex-[1_1_105px] items-center gap-2 rounded-xl border border-border bg-canvas-alt p-2"
+          >
+            <div
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${course.color}`}
             >
               {course.icon}
@@ -87,7 +86,6 @@ const RecommendedCourses = () => {
               <h3 className="truncate text-xs font-bold text-main">
                 {course.title}
               </h3>
-
               <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
                 <Signal className="h-3 w-3 shrink-0" />
                 <span className="truncate">{course.level}</span>
