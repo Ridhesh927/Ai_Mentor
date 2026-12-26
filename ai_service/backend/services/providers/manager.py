@@ -309,6 +309,7 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
 
     raise HTTPException(status_code=503, detail="Failed to generate summary")
 
+
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""
     try:
