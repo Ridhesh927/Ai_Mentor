@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { ArrowRight, Signal, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 

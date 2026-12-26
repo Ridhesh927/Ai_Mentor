@@ -1,4 +1,4 @@
-import { apiFetch } from "../lib/api";
+﻿import { apiFetch } from "../lib/api";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -328,7 +328,7 @@ const Dashboard = () => {
     { label: "Certificates", value: certificateCount, icon: Award, tone: "violet" },
     {
       label: totalHours == null ? "Hours not recorded" : "Hours spent",
-      value: totalHours == null ? "—" : `${totalHours}h`,
+      value: totalHours == null ? "â€”" : `${totalHours}h`,
       icon: Clock3,
       tone: "amber",
     },
@@ -469,13 +469,13 @@ const Dashboard = () => {
                   <div className="p-5">
                     <h3 className="line-clamp-2 font-extrabold text-main">{course.title}</h3>
                     <p className="mt-2 text-sm text-muted">
-                      {course.lessons || "Lessons available"} · {course.level || "All levels"}
+                      {course.lessons || "Lessons available"} Â· {course.level || "All levels"}
                     </p>
                     <div className="mt-5 flex items-center justify-between gap-3">
                       <span
                         className={`font-extrabold ${Number(course.priceValue || 0) === 0 ? "text-emerald-500" : "text-main"}`}
                       >
-                        {Number(course.priceValue || 0) === 0 ? "Free" : `₹${course.priceValue}`}
+                        {Number(course.priceValue || 0) === 0 ? "Free" : `â‚¹${course.priceValue}`}
                       </span>
                       <button
                         type="button"
@@ -503,7 +503,7 @@ const Dashboard = () => {
               <h2 className="mt-1 text-xl font-extrabold text-main">Course progress</h2>
             </div>
             <Link to="/courses" className="text-sm font-bold text-[#3867D6]">
-              View all →
+              View all â†’
             </Link>
           </div>
           {enrolledCourses.length ? (
