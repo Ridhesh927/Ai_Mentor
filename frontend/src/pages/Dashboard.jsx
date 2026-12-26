@@ -395,6 +395,8 @@ const Dashboard = () => {
           <div className="flex flex-col gap-6">
             <UpcomingLiveSession sessions={upcomingSessions} />
             <QuickActions />
+            <RecommendedCourses />
+
           </div>
         </div>
 
