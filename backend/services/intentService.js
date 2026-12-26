@@ -1,11 +1,12 @@
 import { detectNavigation } from "./navigationService.js";
 export const detectIntent = (message) => {
-  const text = message.toLowerCase().trim().replace(/[.!?]+$/, "");
+  const text = message
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?]+$/, "");
 
   if (
-    /^(?:what|which) courses (?:am i enrolled in|have i enrolled in|did i enroll in)$/.test(
-      text,
-    ) ||
+    /^(?:what|which) courses (?:am i enrolled in|have i enrolled in|did i enroll in)$/.test(text) ||
     /^(?:show|list)(?: me)? my courses$/.test(text) ||
     /^(?:what are my courses|my courses)$/.test(text) ||
     /^list my enrolled courses$/.test(text)
