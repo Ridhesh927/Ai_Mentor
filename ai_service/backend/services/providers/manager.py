@@ -1,8 +1,10 @@
+
 from __future__ import annotations
 
 import json
 import logging
 from typing import Any
+
 from fastapi import HTTPException
 
 from backend.config import LLM_TIMEOUT_SECONDS
@@ -16,9 +18,7 @@ from backend.schemas.lessons import (
     SyllabusRequest,
 )
 from backend.schemas.summary import SummaryRequest, SummaryResponse
-from backend.services.providers.base import (
-    UNTRUSTED_INPUT_INSTRUCTION,
-)
+from backend.services.providers.base import UNTRUSTED_INPUT_INSTRUCTION
 from backend.services.providers.gemini_provider import (
     GeminiProvider,
     generate_gemini_content,
@@ -28,11 +28,11 @@ from backend.services.providers.groq_provider import (
     generate_groq_content,
     get_groq_client,
 )
-from backend.utils.logging_utils import log_event, short_error
 from backend.services.providers.validation import (
     ProviderGenerationError,
     validate_lesson_script,
 )
+from backend.utils.logging_utils import log_event, short_error
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +132,11 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                log_event("WARN", "Gemini quiz generation failed", error=short_error(gemini_error))
+                log_event(
+                    "WARN",
+                    "Gemini quiz generation failed",
+                    error=short_error(gemini_error),
+                )
                 log_event("RUN", "Trying Groq fallback")
 
                 try:
@@ -150,6 +154,7 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
                         error=short_error(groq_error),
                     )
                     return {"questions": []}
+
                 text = groq_response.choices[0].message.content.strip()
 
             if text.startswith("```json"):
@@ -175,9 +180,12 @@ def generate_quiz(data: QuizRequest) -> QuizResponse | dict[str, Any]:
             log_event("OK", "Quiz generated and validated")
             return validated_quiz
 
-        except Exception as e:
+        except Exception as error:
             log_event(
-                "WARN", "Quiz generation attempt failed", attempt=attempt + 1, error=short_error(e)
+                "WARN",
+                "Quiz generation attempt failed",
+                attempt=attempt + 1,
+                error=short_error(error),
             )
             if attempt == 1:
                 return {"questions": []}
@@ -212,7 +220,10 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                logger.warning("Gemini flashcard generation failed: %s", gemini_error)
+                logger.warning(
+                    "Gemini flashcard generation failed: %s",
+                    gemini_error,
+                )
                 if not get_groq_client():
                     raise
                 groq_response = generate_groq_content(
@@ -229,10 +240,18 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                     text = text[:-3]
 
             flashcard_data = json.loads(text.strip())
-            if not isinstance(flashcard_data, list) or len(flashcard_data) != data.count:
-                raise ValueError(f"Expected exactly {data.count} flashcards.")
+            if (
+                not isinstance(flashcard_data, list)
+                or len(flashcard_data) != data.count
+            ):
+                raise ValueError(
+                    f"Expected exactly {data.count} flashcards."
+                )
 
-            cards = [Flashcard.model_validate(card) for card in flashcard_data]
+            cards = [
+                Flashcard.model_validate(card)
+                for card in flashcard_data
+            ]
             if len({card.front.strip().casefold() for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
 
@@ -241,10 +260,16 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 for index, card in enumerate(cards, start=1)
             ]
         except Exception as error:
-            logger.warning("Flashcard generation attempt %s failed: %s", attempt + 1, error)
+            logger.warning(
+                "Flashcard generation attempt %s failed: %s",
+                attempt + 1,
+                error,
+            )
 
-    raise HTTPException(status_code=503, detail="Failed to generate flashcards")
-
+    raise HTTPException(
+        status_code=503,
+        detail="Failed to generate flashcards",
+    )
 
 
 def generate_summary(data: SummaryRequest) -> SummaryResponse:
@@ -273,7 +298,10 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
         try:
             log_event("RUN", "Generating summary", attempt=f"{attempt + 1}/2")
             try:
-                response = generate_gemini_content(system_instruction, user_data)
+                response = generate_gemini_content(
+                    system_instruction,
+                    user_data,
+                )
                 text = response.text.strip()
             except Exception as gemini_error:
                 log_event(
@@ -299,6 +327,7 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
             summary = SummaryResponse.model_validate(json.loads(text.strip()))
             log_event("OK", "Summary generated and validated")
             return summary
+
         except Exception as error:
             log_event(
                 "WARN",
@@ -307,7 +336,10 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
                 error=short_error(error),
             )
 
-    raise HTTPException(status_code=503, detail="Failed to generate summary")
+    raise HTTPException(
+        status_code=503,
+        detail="Failed to generate summary",
+    )
 
 
 def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
