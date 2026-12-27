@@ -8,6 +8,8 @@ import AIVideo from "./AIVideo.js";
 import CalendarTask from "./CalendarTask.js";
 import CourseFeedback from "./CourseFeedback.js";
 import FlashcardDeck from "./FlashcardDeck.js";
+import SupportTicket from "./SupportTicket.js";
+import SupportTicketMessage from "./SupportTicketMessage.js";
 
 /* ======================
    COURSE → MODULE
@@ -160,6 +162,50 @@ Lesson.hasMany(FlashcardDeck, {
 
 FlashcardDeck.belongsTo(Lesson, { foreignKey: "lessonId" });
 
+// SUPPORT TICKETS
+User.hasMany(SupportTicket, {
+  foreignKey: "requesterId",
+  as: "supportTickets",
+  onDelete: "CASCADE",
+});
+
+SupportTicket.belongsTo(User, {
+  foreignKey: "requesterId",
+  as: "requester",
+});
+
+User.hasMany(SupportTicket, {
+  foreignKey: "assignedStaffId",
+  as: "assignedSupportTickets",
+});
+
+SupportTicket.belongsTo(User, {
+  foreignKey: "assignedStaffId",
+  as: "assignedStaff",
+});
+
+SupportTicket.hasMany(SupportTicketMessage, {
+  foreignKey: "ticketId",
+  as: "messages",
+  onDelete: "CASCADE",
+});
+
+SupportTicketMessage.belongsTo(SupportTicket, {
+  foreignKey: "ticketId",
+});
+
+User.hasMany(SupportTicketMessage, {
+  foreignKey: "senderId",
+  as: "supportTicketMessages",
+});
+
+SupportTicketMessage.belongsTo(User, {
+  foreignKey: "senderId",
+  as: "sender",
+});
+
+// ADMIN SUPPORT TICKET MESSAGES
+
 export {
   Course,
   Module,
@@ -169,6 +215,8 @@ export {
   AIVideo,
   Preference,
   CalendarTask,
-  CourseFeedback,
+    CourseFeedback,
   FlashcardDeck,
+  SupportTicket,
+  SupportTicketMessage,
 };

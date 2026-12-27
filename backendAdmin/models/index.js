@@ -1,4 +1,4 @@
-import Admin from "./Admin.js";
+﻿import Admin from "./Admin.js";
 import User from "./User.js";
 import Course from "./Course.js";
 import AdminNotification from "./AdminNotification.js";
@@ -8,8 +8,17 @@ import Notification from "./Notification.js";
 import Module from "./Module.js";
 import Lesson from "./Lesson.js";
 import LessonContent from "./LessonContent.js";
+import SupportTicket from "./SupportTicket.js";
+import SupportTicketMessage from "./SupportTicketMessage.js";
 
 // Setup Associations
+SupportTicket.belongsTo(User, { foreignKey: "requesterId", as: "requester" });
+SupportTicket.belongsTo(User, { foreignKey: "assignedStaffId", as: "assignedStaff" });
+SupportTicket.belongsTo(Admin, { foreignKey: "assignedAdminId", as: "assignedAdmin" });
+SupportTicket.hasMany(SupportTicketMessage, { foreignKey: "ticketId", as: "messages" });
+SupportTicketMessage.belongsTo(SupportTicket, { foreignKey: "ticketId" });
+SupportTicketMessage.belongsTo(User, { foreignKey: "senderId", as: "sender" });
+SupportTicketMessage.belongsTo(Admin, { foreignKey: "senderAdminId", as: "adminSender" });
 Report.belongsTo(User, { foreignKey: "reporterId", as: "reporter" });
 Report.belongsTo(CommunityPost, { foreignKey: "postId", as: "post" });
 CommunityPost.belongsTo(User, { foreignKey: "userId", as: "author" });
@@ -40,4 +49,7 @@ export {
   Module,
   Lesson,
   LessonContent,
+  SupportTicket,
+  SupportTicketMessage,
 };
+

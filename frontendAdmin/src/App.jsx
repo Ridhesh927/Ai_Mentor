@@ -1,4 +1,4 @@
-import { jwtDecode } from "jwt-decode";
+﻿import { jwtDecode } from "jwt-decode";
 import { lazy, Suspense, useMemo, useState, useEffect } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import Header from "./components/Header";
@@ -14,6 +14,7 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const PaymentsPage = lazy(() => import("./pages/PaymentsPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+const SupportTicketsPage = lazy(() => import("./pages/SupportTicketsPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
@@ -26,6 +27,7 @@ const PAGE_COMPONENTS = {
   enrollments: EnrollmentsPage,
   payments: PaymentsPage,
   reports: ReportsPage,
+  supportTickets: SupportTicketsPage,
   profile: ProfilePage,
   settings: SettingsPage,
   discussions: DiscussionsPage,
@@ -88,7 +90,7 @@ function App() {
       setPage("courses");
       setIsNotFound(false);
     } else {
-      setIsNotFound(true); // ✅ 404!
+      setIsNotFound(true); // âœ… 404!
     }
   }, [location.pathname]);
 
@@ -184,8 +186,9 @@ function App() {
 
 export default function AdminApp() {
   return (
-    <Suspense fallback={<p role="status">Loading page…</p>}>
+    <Suspense fallback={<p role="status">Loading pageâ€¦</p>}>
       <App />
     </Suspense>
   );
 }
+

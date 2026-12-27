@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { sequelize } from "../config/db.js";
 import { generateCourseSyllabus } from "./syllabusController.js";
 import {
   Admin,
@@ -9,6 +10,9 @@ import {
   CommunityPost,
   Report,
   AdminNotification,
+  Notification,
+  SupportTicket,
+  SupportTicketMessage,
 } from "../models/index.js";
 import { sendServerError } from "../utils/apiError.js";
 
@@ -654,6 +658,284 @@ const getCourseSyllabus = async (req, res) => {
   }
 };
 
+
+// --------------------------------------------------
+// SUPPORT TICKETS - ADMIN
+// --------------------------------------------------
+
+const getAllSupportTickets = async (req, res) => {
+  try {
+    const tickets = await SupportTicket.findAll({
+      include: [
+        {
+          model: User,
+          as: "requester",
+          attributes: ["id", "name", "email"],
+        },
+        {
+          model: Admin,
+          as: "assignedAdmin",
+          attributes: ["id", "name", "email"],
+        },
+        {
+          model: SupportTicketMessage,
+          as: "messages",
+          include: [
+            {
+              model: User,
+              as: "sender",
+              attributes: ["id", "name"],
+              required: false,
+            },
+            {
+              model: Admin,
+              as: "adminSender",
+              attributes: ["id", "name"],
+              required: false,
+            },
+          ],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: tickets.length,
+      tickets,
+    });
+  } catch (error) {
+    return sendServerError(
+      req,
+      res,
+      error,
+      "adminController.getAllSupportTickets",
+    );
+  }
+};
+
+// GET ONE SUPPORT TICKET - ADMIN
+const getAdminSupportTicket = async (req, res) => {
+  try {
+    const ticket = await SupportTicket.findByPk(req.params.id, {
+      include: [
+        {
+          model: User,
+          as: "requester",
+          attributes: ["id", "name", "email"],
+        },
+        {
+          model: Admin,
+          as: "assignedAdmin",
+          attributes: ["id", "name", "email"],
+        },
+        {
+          model: SupportTicketMessage,
+          as: "messages",
+          include: [
+            {
+              model: User,
+              as: "sender",
+              attributes: ["id", "name"],
+              required: false,
+            },
+            {
+              model: Admin,
+              as: "adminSender",
+              attributes: ["id", "name"],
+              required: false,
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!ticket) {
+      return res.status(404).json({
+        success: false,
+        message: "Support ticket not found",
+      });
+    }
+
+    return res.status(200).json({ success: true, ticket });
+  } catch (error) {
+    return sendServerError(req, res, error, "adminController.getAdminSupportTicket");
+  }
+};
+
+// ADMIN REPLY TO SUPPORT TICKET
+const replyToAdminSupportTicket = async (req, res) => {
+  const message = req.body?.message?.trim();
+
+  if (!message || message.length > 5000) {
+    return res.status(400).json({
+      success: false,
+      message: "Message must contain between 1 and 5000 characters",
+    });
+  }
+
+  try {
+    const result = await sequelize.transaction(async (transaction) => {
+      const ticket = await SupportTicket.findByPk(req.params.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!ticket) {
+        return { notFound: true };
+      }
+
+      if (ticket.status === "closed") {
+        return { closed: true };
+      }
+
+      const reply = await SupportTicketMessage.create(
+        {
+          ticketId: ticket.id,
+          senderAdminId: req.admin.id,
+          senderType: "admin",
+          senderId: null,
+          message,
+        },
+        { transaction },
+      );
+
+      await ticket.update(
+        {
+          status: "waiting_for_learner",
+          assignedAdminId: ticket.assignedAdminId || req.admin.id,
+        },
+        { transaction },
+      );
+
+      await Notification.create(
+        {
+          userId: ticket.requesterId,
+          title: "Support Ticket Response",
+          message: `Support staff replied to your ticket: ${ticket.subject}`.slice(0, 255),
+          type: "system",
+          metadata: { ticketId: ticket.id },
+        },
+        { transaction },
+      );
+
+      return { ticket, reply };
+    });
+
+    if (result.notFound) {
+      return res.status(404).json({
+        success: false,
+        message: "Support ticket not found",
+      });
+    }
+
+    if (result.closed) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot reply to a closed ticket",
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Reply submitted successfully",
+      reply: result.reply,
+      ticket: result.ticket,
+    });
+  } catch (error) {
+    return sendServerError(
+      req,
+      res,
+      error,
+      "adminController.replyToAdminSupportTicket",
+    );
+  }
+};
+
+// UPDATE SUPPORT TICKET STATUS - ADMIN
+const updateAdminSupportTicketStatus = async (req, res) => {
+  const { status } = req.body;
+
+  const allowedTransitions = {
+    open: ["in_progress", "resolved", "closed"],
+    in_progress: ["waiting_for_learner", "resolved", "closed"],
+    waiting_for_learner: ["in_progress", "resolved", "closed"],
+    resolved: ["open", "closed"],
+    closed: [],
+  };
+
+  if (!Object.hasOwn(allowedTransitions, status)) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid support ticket status",
+    });
+  }
+
+  try {
+    const result = await sequelize.transaction(async (transaction) => {
+      const ticket = await SupportTicket.findByPk(req.params.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!ticket) {
+        return { notFound: true };
+      }
+
+      if (!allowedTransitions[ticket.status]?.includes(status)) {
+        return { invalidTransition: true, currentStatus: ticket.status };
+      }
+
+      await ticket.update(
+        {
+          status,
+          assignedAdminId: ticket.assignedAdminId || req.admin.id,
+        },
+        { transaction },
+      );
+
+      await Notification.create(
+        {
+          userId: ticket.requesterId,
+          title: "Support Ticket Status Updated",
+          message: `Your support ticket "${ticket.subject}" is now ${status.replaceAll("_", " ")}.`,
+          type: "system",
+          metadata: { ticketId: ticket.id },
+        },
+        { transaction },
+      );
+
+      return { ticket };
+    });
+
+    if (result.notFound) {
+      return res.status(404).json({
+        success: false,
+        message: "Support ticket not found",
+      });
+    }
+
+    if (result.invalidTransition) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot change ticket status from ${result.currentStatus} to ${status}`,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Support ticket status updated successfully",
+      ticket: result.ticket,
+    });
+  } catch (error) {
+    return sendServerError(
+      req,
+      res,
+      error,
+      "adminController.updateAdminSupportTicketStatus",
+    );
+  }
+};
 export {
   Admin,
   registerAdmin,
@@ -673,5 +955,17 @@ export {
   clearAllNotifications,
   getAllReports,
   getCourseSyllabus,
+  getAllSupportTickets,
+  getAdminSupportTicket,
+  replyToAdminSupportTicket,
+  updateAdminSupportTicketStatus,
   generateCourseSyllabus,
 };
+
+
+
+
+
+
+
+

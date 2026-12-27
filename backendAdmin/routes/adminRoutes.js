@@ -1,4 +1,10 @@
 import express from "express";
+import validate from "../../backend/middleware/validate.js";
+import {
+  supportTicketMessageSchema,
+  updateSupportTicketStatusSchema,
+  supportTicketIdSchema,
+} from "../../backend/schemas/supportTicketSchema.js";
 import {
   registerAdmin,
   loginAdmin,
@@ -45,6 +51,12 @@ import {
   updateReportStatus,
   deleteReport,
 } from "../controllers/courseReportsController.js";
+import {
+  getAllSupportTickets,
+  getAdminSupportTicket,
+  replyToAdminSupportTicket,
+  updateAdminSupportTicketStatus,
+} from "../controllers/adminController.js";
 import { protectAdmin, superAdminOnly } from "../middleware/adminAuthMiddleware.js";
 import { adminLoginLimiter } from "../middleware/rateLimiter.js";
 
@@ -91,9 +103,38 @@ router.get("/course-reports", protectAdmin, getAllCourseReports);
 router.patch("/course-reports/:id", protectAdmin, updateReportStatus);
 router.delete("/course-reports/:id", protectAdmin, deleteReport);
 
+// Support Ticket Management
+router.get("/support-tickets", protectAdmin, getAllSupportTickets);
+router.get(
+  "/support-tickets/:id",
+  protectAdmin,
+  validate({ params: supportTicketIdSchema }),
+  getAdminSupportTicket
+);
+router.post(
+  "/support-tickets/:id/messages",
+  protectAdmin,
+  validate({
+    params: supportTicketIdSchema,
+    body: supportTicketMessageSchema,
+  }),
+  replyToAdminSupportTicket
+);
+router.patch(
+  "/support-tickets/:id/status",
+  protectAdmin,
+  validate({
+    params: supportTicketIdSchema,
+    body: updateSupportTicketStatusSchema,
+  }),
+  updateAdminSupportTicketStatus
+);
+
 // DISCUSSION MODERATION ROUTES
 router.put("/discussions/:id/hide", protectAdmin, hideDiscussion);
 router.put("/discussions/:id/unhide", protectAdmin, unhideDiscussion);
 router.delete("/discussions/:id", protectAdmin, deleteDiscussion);
 
 export default router;
+
+

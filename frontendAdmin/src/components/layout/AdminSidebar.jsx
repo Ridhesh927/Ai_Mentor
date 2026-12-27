@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Settings,
+  Ticket,
   Users,
   Flag,
   X,
@@ -22,6 +23,7 @@ const ICONS = {
   enrollments: GraduationCap,
   payments: CreditCard,
   reports: Flag,
+  supportTickets: Ticket,
   discussions: MessageSquare,
 };
 
@@ -302,3 +304,4 @@ function AdminSidebar({
 }
 
 export default AdminSidebar;
+
