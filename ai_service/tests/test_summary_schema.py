@@ -57,3 +57,45 @@ def test_key_concepts_reject_empty_values(concepts):
             introduction="An introduction",
             key_concepts=concepts,
         )
+
+
+def test_summary_response_accepts_maximum_introduction_length():
+    response = SummaryResponse(
+        introduction="A" * 1000,
+        key_concepts=["Python"],
+    )
+
+    assert len(response.introduction) == 1000
+
+
+def test_summary_response_rejects_introduction_over_maximum_length():
+    with pytest.raises(ValidationError):
+        SummaryResponse(
+            introduction="A" * 1001,
+            key_concepts=["Python"],
+        )
+
+
+def test_summary_response_rejects_more_than_eight_key_concepts():
+    with pytest.raises(ValidationError):
+        SummaryResponse(
+            introduction="An introduction",
+            key_concepts=[f"Concept {i}" for i in range(9)],
+        )
+
+
+def test_summary_response_rejects_concept_over_maximum_length():
+    with pytest.raises(ValidationError):
+        SummaryResponse(
+            introduction="An introduction",
+            key_concepts=["A" * 251],
+        )
+
+
+def test_summary_response_accepts_maximum_concept_length():
+    response = SummaryResponse(
+        introduction="An introduction",
+        key_concepts=["A" * 250],
+    )
+
+    assert len(response.key_concepts[0]) == 250
