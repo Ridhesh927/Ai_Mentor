@@ -36,6 +36,8 @@ def generate_gemini_content(
     system_instruction: str,
     user_data: dict[str, Any],
     model: str = GEMINI_MODEL,
+    json_mode: bool = False,
+    response_schema: Any = None,
     **kwargs: Any,
 ) -> Any:
     """Generate content with Gemini and return the SDK response."""
@@ -51,6 +53,10 @@ def generate_gemini_content(
     temperature = kwargs.get("temperature")
     if temperature is not None:
         config_options["temperature"] = temperature
+    if json_mode or response_schema is not None:
+        config_options["response_mime_type"] = "application/json"
+    if response_schema is not None:
+        config_options["response_schema"] = response_schema
 
     return client.models.generate_content(
         model=model,
@@ -71,9 +77,7 @@ def generate_gemini_chat_content(
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
-            http_options=types.HttpOptions(
-                timeout=LLM_TIMEOUT_SECONDS * 1000
-            ),
+            http_options=types.HttpOptions(timeout=LLM_TIMEOUT_SECONDS * 1000),
         ),
     )
 

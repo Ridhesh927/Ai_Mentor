@@ -1,3 +1,4 @@
+import "../../shared/server/prime-test-token.mjs";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -25,6 +26,7 @@ const QUESTION = "Can you explain step 2 further?";
 const USERS = {
   1: { id: 1, name: "Test Learner", purchasedCourses: [], settings: {} },
   2: { id: 2, name: "Blocked Learner", isBlocked: true },
+  3: { id: 3, name: "Second Test Learner", purchasedCourses: [], settings: {} },
 };
 const originals = { findByPk: User.findByPk, findOne: Preference.findOne };
 
@@ -99,6 +101,54 @@ const post = async (path, body, userId) => {
 const user = (text) => ({ role: "user", text });
 const model = (text) => ({ role: "model", text });
 
+test("both chat endpoints enforce the same 20-request limit and 429 response", async () => {
+  const rateLimitResponses = [];
+
+  for (const path of CHAT_PATHS) {
+    await aiChatLimiter.resetKey("user:1");
+
+    // The first 20 requests should succeed.
+    for (let request = 1; request <= 20; request++) {
+      const result = await post(path, { message: QUESTION }, 1);
+      assert.equal(result.status, 200, `${path}, request ${request}`);
+    }
+
+    // The 21st request should be rejected.
+    const limited = await post(path, { message: QUESTION }, 1);
+    assert.equal(limited.status, 429, path);
+
+    rateLimitResponses.push(limited.body);
+  }
+
+  // Both endpoints must return exactly the same 429 response.
+  assert.deepEqual(rateLimitResponses[0], rateLimitResponses[1]);
+
+  assert.deepEqual(rateLimitResponses[0], {
+    success: false,
+    error:
+      "Too many chat requests. You can send up to 20 messages per minute. Please wait and try again.",
+  });
+});
+
+test("chat rate limits are isolated between authenticated users", async () => {
+  await aiChatLimiter.resetKey("user:1");
+  await aiChatLimiter.resetKey("user:3");
+
+  // User 1 uses all 20 requests on the legacy endpoint.
+  for (let request = 1; request <= 20; request++) {
+    const result = await post("/api/chat", { message: QUESTION }, 1);
+    assert.equal(result.status, 200, `User 1 request ${request}`);
+  }
+
+  // User 1's 21st request is blocked.
+  const blocked = await post("/api/chat", { message: QUESTION }, 1);
+  assert.equal(blocked.status, 429);
+
+  // User 3 should still be allowed through the assistant endpoint.
+  const otherUser = await post("/api/assistant/chat", { message: QUESTION }, 3);
+  assert.equal(otherUser.status, 200);
+});
+
 test("requests without a valid login never reach Gemini", async () => {
   for (const path of CHAT_PATHS) {
     const anonymous = await post(path, { message: QUESTION, history: [user("hi")] });
@@ -151,6 +201,26 @@ test("history is optional and the request without it is unchanged", async () => 
   assert.equal(aiServiceCalls[0].body.message, QUESTION);
   assert.deepEqual(aiServiceCalls[0].body.history, []);
   assert.equal(typeof aiServiceCalls[0].body.context, "string");
+});
+
+test("educational questions containing preference and navigation terms reach the AI service", async () => {
+  const messages = [
+    "What programming language should I learn first?",
+    "What is a learning goal?",
+    "What courses should I take to learn Python?",
+    "Explain progress tracking",
+  ];
+
+  for (const message of messages) {
+    const { status, body } = await post("/api/assistant/chat", { message }, 1);
+
+    assert.equal(status, 200);
+    assert.equal(body.reply, "Step 2 is about the DOM.");
+    assert.equal(aiServiceCalls.at(-1).body.message, message);
+    assert.match(aiServiceCalls.at(-1).body.context, /Learning Goal:/);
+  }
+
+  assert.equal(aiServiceCalls.length, messages.length);
 });
 
 test("normalized history is what gets forwarded", async () => {
@@ -249,7 +319,10 @@ test("built-in answers still work and still validate the history first", async (
   );
 
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.body, { reply: "You are not enrolled in any courses." });
+  assert.deepEqual(ok.body, {
+    replyKey: "assistant.responses.no_courses",
+    replyParams: {},
+  });
 
   const bad = await post(
     "/api/assistant/chat",

@@ -27,11 +27,14 @@ import {
   AlertTriangle,
   MoreVertical,
   Scale,
+  CheckCircle2,
 } from "lucide-react";
 import FloatingAssistant from "../components/common/FloatingAssistant";
+import Modal from "../components/common/Modal";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 import DiscussionSidebar from "../components/discussions/DiscussionSidebar";
 import { getErrorMessage } from "../lib/errorHandling.js";
+import { Helmet } from "react-helmet-async";
 
 const COURSE_ARTWORK = {
   "React Fundamentals": "/AI_Tutor_New_UI/Dashboard/react_fundamentals.png",
@@ -173,8 +176,36 @@ const DiscussionsPage = () => {
   const [globalPage, setGlobalPage] = useState(1);
   const [globalTotalPages, setGlobalTotalPages] = useState(1);
   const [globalCategoryFilter, setGlobalCategoryFilter] = useState("All Categories");
-  const [globalContent, setGlobalContent] = useState("");
-  const [globalCategory, setGlobalCategory] = useState("");
+
+  const [globalDraft] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("ai-mentor:global-discussion-draft") || "{}");
+    } catch {
+      return {};
+    }
+  });
+
+  const [globalContent, setGlobalContent] = useState(() => globalDraft.content || "");
+  const [globalCategory, setGlobalCategory] = useState(() => globalDraft.category || "");
+  const [globalTitle, setGlobalTitle] = useState(() => globalDraft.title || "");
+  const [composerMode, setComposerMode] = useState("compose");
+  const [composerErrors, setComposerErrors] = useState({});
+
+  useEffect(() => {
+    const draft = {
+      title: globalTitle,
+      content: globalContent,
+      category: globalCategory,
+    };
+
+    if (!draft.title && !draft.content && !draft.category) {
+      localStorage.removeItem("ai-mentor:global-discussion-draft");
+      return;
+    }
+
+    localStorage.setItem("ai-mentor:global-discussion-draft", JSON.stringify(draft));
+  }, [globalTitle, globalContent, globalCategory]);
+
   const [expandedGlobalPost, setExpandedGlobalPost] = useState(null);
   const [globalReplyText, setGlobalReplyText] = useState("");
 
@@ -523,6 +554,28 @@ const DiscussionsPage = () => {
       setEditReplyText("");
     } catch (err) {
       console.error("Edit reply error:", err);
+    }
+  };
+
+  const handleAcceptAnswer = async (postId, replyId) => {
+    try {
+      const res = await fetch(`/api/community/${postId}/accept-answer`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ replyId }),
+      });
+      if (!res.ok) throw new Error();
+      const updated = await res.json();
+
+      if (activeView === "courseCommunity") {
+        if (selectedCourse) {
+          setPanelPosts((prev) => prev.map((p) => (p.id === postId ? updated : p)));
+        } else {
+          setCoursePosts((prev) => prev.map((p) => (p.id === postId ? updated : p)));
+        }
+      }
+    } catch (err) {
+      console.error("Accept answer error:", err);
     }
   };
 
@@ -908,18 +961,37 @@ const DiscussionsPage = () => {
   // Post in global
   const handleGlobalPost = async (e) => {
     e.preventDefault();
-    if (!globalContent.trim() || !globalCategory) return;
+
+    const errors = {};
+
+    if (!globalTitle.trim()) errors.title = "Please enter a discussion title.";
+    if (!globalContent.trim()) errors.content = "Please enter your discussion message.";
+    if (!globalCategory) errors.category = "Please select a category.";
+    if (globalTitle.trim().length > 120) errors.title = "Title must be 120 characters or fewer.";
+    if (globalContent.trim().length > 1000)
+      errors.content = "Message must be 1000 characters or fewer.";
+
+    setComposerErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     try {
+      const formattedContent = `${globalTitle.trim()}\n\n${globalContent.trim()}`;
+
       const newPost = await createPost({
         type: "global",
         category: globalCategory,
-        content: globalContent,
+        content: formattedContent,
       });
+
       setGlobalPosts((prev) => [newPost, ...prev]);
+      setGlobalTitle("");
       setGlobalContent("");
       setGlobalCategory("");
+      setComposerErrors({});
+      setComposerMode("compose");
+      localStorage.removeItem("ai-mentor:global-discussion-draft");
     } catch {
-      /* ignore */
+      showInfoModal("Your discussion could not be published. Please try again.");
     }
   };
 
@@ -928,6 +1000,9 @@ const DiscussionsPage = () => {
 
   return (
     <>
+      <Helmet>
+        <title>Discussions | UptoSkills</title>
+      </Helmet>
       <section className="border-b border-border bg-card">
         <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
@@ -1162,6 +1237,12 @@ const DiscussionsPage = () => {
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#3867D6] text-white truncate max-w-35">
                                   {courseNameForPost(post)}
                                 </span>
+                                {post.acceptedReplyId && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    Answered
+                                  </span>
+                                )}
                               </div>
                               <span className="text-xs text-muted">
                                 {getRelativeTime(post.createdAt)}
@@ -1452,6 +1533,12 @@ const DiscussionsPage = () => {
                                       <Users className="w-2.5 h-2.5" />
                                       {courseNameForPost(post)}
                                     </span>
+                                    {post.acceptedReplyId && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        Answered
+                                      </span>
+                                    )}
                                     <span className="text-[11px] text-muted">
                                       {getRelativeTime(post.createdAt)}
                                     </span>
@@ -1664,164 +1751,206 @@ const DiscussionsPage = () => {
                                   <div className="mt-3 space-y-2 border-l-2 border-border pl-3">
                                     {post.replies
                                       .filter((r) => isAdmin || !r.hidden)
-                                      .map((r) => (
-                                        <div
-                                          key={r.id}
-                                          data-reply-id={r.id}
-                                          data-parent-post-id={post.id}
-                                          className="flex items-start gap-2 group/panelreply"
-                                        >
-                                          <Avatar
-                                            src={
-                                              r.userAvatar ||
-                                              (String(r.userId) === String(user?.id)
-                                                ? user?.avatar_url
-                                                : null)
-                                            }
-                                            name={r.userName}
-                                            size="w-6 h-6"
-                                            isGoogle={r.isGoogleUser}
-                                            googleId={r.googleId}
-                                          />
-                                          <div className="flex-1">
-                                            <div className="flex items-center gap-1">
-                                              <span className="text-xs font-medium text-main">
-                                                {r.userName || "Unknown"}
-                                              </span>
-                                              <span className="text-[10px] text-muted ml-1">
-                                                {getRelativeTime(r.createdAt)}
-                                              </span>
-                                              {r.edited && (
-                                                <span className="text-[9px] text-muted italic">
-                                                  (edited)
+                                      .slice()
+                                      .sort((a, b) => {
+                                        if (a.id === post.acceptedReplyId) return -1;
+                                        if (b.id === post.acceptedReplyId) return 1;
+                                        return 0;
+                                      })
+                                      .map((r) => {
+                                        const isAccepted = post.acceptedReplyId === r.id;
+                                        const canAccept =
+                                          post.type === "course" &&
+                                          (String(post.userId) === String(user?.id) || isAdmin);
+
+                                        return (
+                                          <div
+                                            key={r.id}
+                                            data-reply-id={r.id}
+                                            data-parent-post-id={post.id}
+                                            className={`flex items-start gap-2 group/panelreply rounded-lg p-2 ${
+                                              isAccepted
+                                                ? "bg-emerald-500/10 border border-emerald-500/30"
+                                                : ""
+                                            }`}
+                                          >
+                                            <Avatar
+                                              src={
+                                                r.userAvatar ||
+                                                (String(r.userId) === String(user?.id)
+                                                  ? user?.avatar_url
+                                                  : null)
+                                              }
+                                              name={r.userName}
+                                              size="w-6 h-6"
+                                              isGoogle={r.isGoogleUser}
+                                              googleId={r.googleId}
+                                            />
+                                            <div className="flex-1">
+                                              <div className="flex items-center gap-1 flex-wrap">
+                                                <span className="text-xs font-medium text-main">
+                                                  {r.userName || "Unknown"}
                                                 </span>
-                                              )}
-                                              {isAdmin && r.hidden && (
-                                                <>
-                                                  <span className="text-[9px] text-yellow-500">
-                                                    Hidden
+                                                <span className="text-[10px] text-muted ml-1">
+                                                  {getRelativeTime(r.createdAt)}
+                                                </span>
+                                                {r.edited && (
+                                                  <span className="text-[9px] text-muted italic">
+                                                    (edited)
                                                   </span>
+                                                )}
+                                                {isAccepted && (
+                                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-500/20 text-emerald-500 ml-1">
+                                                    <CheckCircle2 className="w-3 h-3" />
+                                                    Accepted Answer
+                                                  </span>
+                                                )}
+                                                {canAccept && (
                                                   <button
                                                     onClick={(e) => {
                                                       e.stopPropagation();
-                                                      handleUnhide(post.id, r.id);
+                                                      handleAcceptAnswer(post.id, r.id);
                                                     }}
-                                                    className="px-1.5 py-0.5 text-[9px] rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+                                                    className="text-[11px] font-medium text-emerald-500 hover:underline ml-2"
                                                   >
-                                                    Unhide
+                                                    {isAccepted ? "Unaccept" : "Accept Answer"}
                                                   </button>
-                                                </>
-                                              )}
-                                              {/* Three dots menu for all users */}
-                                              <div className="relative inline-block">
-                                                <button
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setOpenDropdown(
-                                                      openDropdown === `reply-${r.id}`
-                                                        ? null
-                                                        : `reply-${r.id}`,
-                                                    );
-                                                  }}
-                                                  className="text-muted hover:text-[#3867D6] transition-all p-0.5 ml-1"
-                                                  title="More options"
-                                                >
-                                                  <MoreVertical className="w-2.5 h-2.5" />
-                                                </button>
-                                                {/* Dropdown Menu */}
-                                                {openDropdown === `reply-${r.id}` && (
-                                                  <div className="absolute left-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 z-10 min-w-30">
-                                                    {r.userId === user?.id ? (
-                                                      <>
-                                                        {/* Edit and Delete options for reply owner */}
+                                                )}
+                                                {isAdmin && r.hidden && (
+                                                  <>
+                                                    <span className="text-[9px] text-yellow-500">
+                                                      Hidden
+                                                    </span>
+                                                    <button
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleUnhide(post.id, r.id);
+                                                      }}
+                                                      className="px-1.5 py-0.5 text-[9px] rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+                                                    >
+                                                      Unhide
+                                                    </button>
+                                                  </>
+                                                )}
+                                                {/* Three dots menu for all users */}
+                                                <div className="relative inline-block">
+                                                  <button
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      setOpenDropdown(
+                                                        openDropdown === `reply-${r.id}`
+                                                          ? null
+                                                          : `reply-${r.id}`,
+                                                      );
+                                                    }}
+                                                    className="text-muted hover:text-[#3867D6] transition-all p-0.5 ml-1"
+                                                    title="More options"
+                                                  >
+                                                    <MoreVertical className="w-2.5 h-2.5" />
+                                                  </button>
+                                                  {/* Dropdown Menu */}
+                                                  {openDropdown === `reply-${r.id}` && (
+                                                    <div className="absolute left-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 z-10 min-w-30">
+                                                      {r.userId === user?.id ? (
+                                                        <>
+                                                          {/* Edit and Delete options for reply owner */}
+                                                          <button
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              setEditingReply({
+                                                                postId: post.id,
+                                                                replyId: r.id,
+                                                              });
+                                                              setEditReplyText(r.text);
+                                                              setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full px-3 py-2 text-left text-xs text-main hover:bg-surface-light transition-colors flex items-center gap-2"
+                                                          >
+                                                            <Edit className="w-3 h-3" />
+                                                            Edit
+                                                          </button>
+                                                          <button
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              handleDeleteReply(post.id, r.id);
+                                                              setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-surface-light transition-colors flex items-center gap-2"
+                                                          >
+                                                            <Trash2 className="w-3 h-3" />
+                                                            Delete
+                                                          </button>
+                                                        </>
+                                                      ) : (
+                                                        /* Report option for other users */
                                                         <button
                                                           onClick={(e) => {
                                                             e.stopPropagation();
-                                                            setEditingReply({
+                                                            setReportModal({
+                                                              open: true,
                                                               postId: post.id,
                                                               replyId: r.id,
                                                             });
-                                                            setEditReplyText(r.text);
                                                             setOpenDropdown(null);
                                                           }}
                                                           className="w-full px-3 py-2 text-left text-xs text-main hover:bg-surface-light transition-colors flex items-center gap-2"
                                                         >
-                                                          <Edit className="w-3 h-3" />
-                                                          Edit
+                                                          <Flag className="w-3 h-3" />
+                                                          Report
                                                         </button>
-                                                        <button
-                                                          onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteReply(post.id, r.id);
-                                                            setOpenDropdown(null);
-                                                          }}
-                                                          className="w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-surface-light transition-colors flex items-center gap-2"
-                                                        >
-                                                          <Trash2 className="w-3 h-3" />
-                                                          Delete
-                                                        </button>
-                                                      </>
-                                                    ) : (
-                                                      /* Report option for other users */
-                                                      <button
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          setReportModal({
-                                                            open: true,
-                                                            postId: post.id,
-                                                            replyId: r.id,
-                                                          });
-                                                          setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full px-3 py-2 text-left text-xs text-main hover:bg-surface-light transition-colors flex items-center gap-2"
-                                                      >
-                                                        <Flag className="w-3 h-3" />
-                                                        Report
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                )}
-                                              </div>
-                                            </div>
-                                            {editingReply.postId === post.id &&
-                                            editingReply.replyId === r.id ? (
-                                              <div className="mt-1">
-                                                <input
-                                                  type="text"
-                                                  value={editReplyText}
-                                                  onChange={(e) => setEditReplyText(e.target.value)}
-                                                  className="w-full px-2 py-1 text-xs bg-surface-light border border-border-light rounded focus:outline-none focus:ring-1 focus:ring-[#3867D6]"
-                                                  autoFocus
-                                                />
-                                                <div className="flex gap-1 mt-1">
-                                                  <button
-                                                    onClick={() =>
-                                                      handleEditReply(post.id, r.id, editReplyText)
-                                                    }
-                                                    className="px-2 py-0.5 text-[10px] bg-[#3867D6] hover:bg-[#315BC0] rounded"
-                                                  >
-                                                    Save
-                                                  </button>
-                                                  <button
-                                                    onClick={() => {
-                                                      setEditingReply({
-                                                        postId: null,
-                                                        replyId: null,
-                                                      });
-                                                      setEditReplyText("");
-                                                    }}
-                                                    className="px-2 py-0.5 text-[10px] bg-surface-light hover:bg-surface-lighter rounded"
-                                                  >
-                                                    Cancel
-                                                  </button>
+                                                      )}
+                                                    </div>
+                                                  )}
                                                 </div>
                                               </div>
-                                            ) : (
-                                              <p className="text-xs text-muted mt-0.5">{r.text}</p>
-                                            )}
+                                              {editingReply.postId === post.id &&
+                                              editingReply.replyId === r.id ? (
+                                                <div className="mt-1">
+                                                  <input
+                                                    type="text"
+                                                    value={editReplyText}
+                                                    onChange={(e) =>
+                                                      setEditReplyText(e.target.value)
+                                                    }
+                                                    className="w-full px-2 py-1 text-xs bg-surface-light border border-border-light rounded focus:outline-none focus:ring-1 focus:ring-[#3867D6]"
+                                                    autoFocus
+                                                  />
+                                                  <div className="flex gap-1 mt-1">
+                                                    <button
+                                                      onClick={() =>
+                                                        handleEditReply(
+                                                          post.id,
+                                                          r.id,
+                                                          editReplyText,
+                                                        )
+                                                      }
+                                                      className="px-2 py-0.5 text-[10px] bg-[#3867D6] hover:bg-[#315BC0] rounded"
+                                                    >
+                                                      Save
+                                                    </button>
+                                                    <button
+                                                      onClick={() => {
+                                                        setEditingReply({
+                                                          postId: null,
+                                                          replyId: null,
+                                                        });
+                                                        setEditReplyText("");
+                                                      }}
+                                                      className="px-2 py-0.5 text-[10px] bg-surface-light hover:bg-surface-lighter rounded"
+                                                    >
+                                                      Cancel
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <p className="text-xs text-muted mt-0.5">
+                                                  {r.text}
+                                                </p>
+                                              )}
+                                            </div>
                                           </div>
-                                        </div>
-                                      ))}
+                                        );
+                                      })}
                                   </div>
                                 )}
                               </div>
@@ -1960,15 +2089,84 @@ const DiscussionsPage = () => {
                       isGoogle={user?.isGoogleUser}
                       googleId={user?.googleId}
                     />
-                    <textarea
-                      value={globalContent}
-                      onChange={(e) => {
-                        if (e.target.value.length <= 1000) setGlobalContent(e.target.value);
-                      }}
-                      placeholder={t("discussions.post_placeholder")}
-                      rows={2}
-                      className="min-h-[88px] flex-1 px-3 sm:px-4 py-2 sm:py-3 bg-input border border-border rounded-lg text-xs sm:text-sm text-main placeholder-muted focus:outline-none focus:ring-2 focus:ring-[#3867D6] resize-none"
-                    />
+
+                    <div className="flex-1 space-y-3">
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setComposerMode("compose")}
+                          className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                            composerMode === "compose"
+                              ? "bg-[#3867D6] text-white"
+                              : "bg-canvas text-muted"
+                          }`}
+                        >
+                          Compose
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setComposerMode("preview")}
+                          className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                            composerMode === "preview"
+                              ? "bg-[#3867D6] text-white"
+                              : "bg-canvas text-muted"
+                          }`}
+                        >
+                          Preview
+                        </button>
+                      </div>
+
+                      <div className={composerMode === "compose" ? "space-y-3" : "hidden"}>
+                        <div>
+                          <input
+                            type="text"
+                            value={globalTitle}
+                            onChange={(e) => setGlobalTitle(e.target.value)}
+                            maxLength={120}
+                            placeholder="Discussion title (required)"
+                            className="w-full rounded-lg border border-border bg-input px-4 py-3 text-sm text-main focus:outline-none focus:ring-2 focus:ring-[#3867D6]"
+                            aria-invalid={!!composerErrors.title}
+                          />
+                          {composerErrors.title && (
+                            <p className="mt-1 text-xs text-red-500">{composerErrors.title}</p>
+                          )}
+                          <p className="mt-1 text-right text-xs text-muted">
+                            {globalTitle.length}/120
+                          </p>
+                        </div>
+
+                        <div>
+                          <textarea
+                            value={globalContent}
+                            onChange={(e) => setGlobalContent(e.target.value)}
+                            maxLength={1000}
+                            placeholder="Write your discussion message..."
+                            rows={5}
+                            className="min-h-[120px] w-full resize-y rounded-lg border border-border bg-input px-4 py-3 text-sm text-main focus:outline-none focus:ring-2 focus:ring-[#3867D6]"
+                            aria-invalid={!!composerErrors.content}
+                          />
+                          {composerErrors.content && (
+                            <p className="mt-1 text-xs text-red-500">{composerErrors.content}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className={
+                          composerMode === "preview"
+                            ? "min-h-[150px] rounded-lg border border-border bg-canvas p-4"
+                            : "hidden"
+                        }
+                      >
+                        <h3 className="mb-3 text-lg font-bold text-main">
+                          {globalTitle || "Your discussion title"}
+                        </h3>
+                        <p className="whitespace-pre-wrap text-sm text-muted">
+                          {globalContent || "Your discussion message will appear here."}
+                        </p>
+                      </div>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between mt-3 flex-wrap gap-3">
                     <div className="flex items-center gap-3">
@@ -2039,6 +2237,10 @@ const DiscussionsPage = () => {
                           </div>
                         )}
                       </div>
+                      {composerErrors.category && (
+                        <p className="text-xs text-red-500">{composerErrors.category}</p>
+                      )}
+
                       <span
                         className={`text-sm ${
                           globalContent.length > 900 ? "text-red-400" : "text-muted"
@@ -2047,9 +2249,34 @@ const DiscussionsPage = () => {
                         {globalContent.length}/1000
                       </span>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!globalTitle.trim() && !globalContent.trim() && !globalCategory) {
+                          return;
+                        }
+
+                        showConfirmModal(
+                          "Are you sure you want to discard this draft? This action cannot be undone.",
+                          () => {
+                            setGlobalTitle("");
+                            setGlobalContent("");
+                            setGlobalCategory("");
+                            setComposerErrors({});
+                            setComposerMode("compose");
+                            localStorage.removeItem("ai-mentor:global-discussion-draft");
+                          },
+                          "Discard Draft",
+                          "Discard",
+                        );
+                      }}
+                      className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:bg-canvas"
+                    >
+                      Discard Draft
+                    </button>
                     <button
                       type="submit"
-                      disabled={!globalContent.trim() || !globalCategory}
                       className="px-6 py-2.5 bg-[#3867D6] text-white font-semibold rounded-lg hover:bg-[#315BC0] transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Send className="w-4 h-4" />
@@ -2409,7 +2636,7 @@ const DiscussionsPage = () => {
                             </div>
                           ) : (
                             <p
-                              className={`text-sm text-muted mb-4 ${
+                              className={`text-sm text-muted mb-4 whitespace-pre-wrap ${
                                 expandedGlobalPost === post.id ? "" : "line-clamp-2"
                               }`}
                             >
@@ -2767,10 +2994,17 @@ const DiscussionsPage = () => {
 
       {/* Popup Modal */}
       {popupModal.open && (
-        <div className="fixed inset-0 z-160 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 ui-overlay-motion">
+        <Modal
+          open
+          onClose={closePopupModal}
+          labelledBy="discussion-notice-title"
+          className="fixed inset-0 z-160 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 ui-overlay-motion"
+        >
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-xs sm:max-w-sm md:max-w-md">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-              <h3 className="font-bold text-main text-base">{popupModal.title || "Notice"}</h3>
+              <h3 id="discussion-notice-title" className="font-bold text-main text-base">
+                {popupModal.title || "Notice"}
+              </h3>
               <button
                 onClick={closePopupModal}
                 className="text-muted hover:text-main transition-colors"
@@ -2805,14 +3039,24 @@ const DiscussionsPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
       {reportModal.open && (
-        <div className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion">
+        <Modal
+          open
+          onClose={() => {
+            setReportModal({ open: false, postId: null, replyId: null });
+            setReportDescription("");
+          }}
+          labelledBy="discussion-report-title"
+          className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion"
+        >
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md">
             {/* Header */}
             <div className="px-5 pt-5 pb-1">
-              <h3 className="font-bold text-main text-lg">Report Content</h3>
+              <h3 id="discussion-report-title" className="font-bold text-main text-lg">
+                Report Content
+              </h3>
               <p className="text-muted text-sm mt-1">
                 Help us maintain a safe community. Please provide a reason for reporting.
               </p>
@@ -2822,6 +3066,7 @@ const DiscussionsPage = () => {
 
             <div className="px-5 py-4">
               <textarea
+                aria-label="Reason for reporting"
                 value={reportDescription}
                 onChange={(e) => setReportDescription(e.target.value)}
                 placeholder="Describe the issue (spam, harassment, inappropriate content, etc.)"
@@ -2857,17 +3102,25 @@ const DiscussionsPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {reportSuccess && (
-        <div className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion">
+        <Modal
+          open
+          onClose={() => setReportSuccess(false)}
+          labelledBy="discussion-report-success-title"
+          className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion"
+        >
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm">
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-              <h3 className="font-bold text-main text-base">Report</h3>
+              <h3 id="discussion-report-success-title" className="font-bold text-main text-base">
+                Report
+              </h3>
               <button
                 onClick={() => setReportSuccess(false)}
+                aria-label="Close report confirmation"
                 className="text-muted hover:text-main transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -2916,11 +3169,16 @@ const DiscussionsPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {reportAlreadyExists && (
-        <div className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion">
+        <Modal
+          open
+          onClose={() => setReportAlreadyExists(false)}
+          labelledBy="discussion-already-reported-title"
+          className="fixed inset-0 z-150 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 ui-overlay-motion"
+        >
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm">
             <div className="px-5 py-6 text-center space-y-3">
               <div className="flex justify-center">
@@ -2928,7 +3186,9 @@ const DiscussionsPage = () => {
                   <AlertTriangle className="w-7 h-7 text-yellow-500" />
                 </div>
               </div>
-              <h4 className="text-base font-bold text-main">Already Reported</h4>
+              <h4 id="discussion-already-reported-title" className="text-base font-bold text-main">
+                Already Reported
+              </h4>
               <p className="text-sm text-muted">
                 You have already reported this content. Our team will review it shortly.
               </p>
@@ -2942,7 +3202,7 @@ const DiscussionsPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </>
   );

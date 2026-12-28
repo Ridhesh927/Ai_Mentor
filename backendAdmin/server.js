@@ -7,11 +7,16 @@ import cors from "cors";
 import healthRoutes from "./routes/healthRoutes.js";
 
 import { connectDB, sequelize } from "./config/db.js";
+import { runAutoSeed } from "../backend/utils/runAutoSeed.js";
+import { seedSuperAdmin } from "./scripts/seedSuperAdmin.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import { securityHeaders } from "./config/securityHeaders.js";
 import requestContext from "./middleware/requestContext.js";
 
 dotenv.config();
+if (!process.env.JWT_SECRET?.trim()) {
+  throw new Error("Set JWT_SECRET before starting the admin API.");
+}
 
 const app = express();
 const shutdownController = new AbortController();
@@ -94,6 +99,14 @@ const startServer = async () => {
     console.log("[CHECK] Connecting to admin database...");
     await connectDB();
     console.log("[OK] Admin database connected");
+    await runAutoSeed({
+      seed: () =>
+        seedSuperAdmin({
+          connectDatabase: false,
+          closeDatabase: false,
+        }),
+      logger: console,
+    });
     server = http.createServer(app);
 
     server.requestTimeout = 120_000;
