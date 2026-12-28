@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from backend import config
 from backend.config import MAX_ACTIVE_LESSON_JOBS
 from backend.schemas.lessons import LessonRequest
 from backend.services.job_tracker import (
@@ -27,7 +28,7 @@ def generate_lesson(
             detail="Service is shutting down; new jobs are not accepted.",
         )
 
-    cache_key = compute_cache_key(data)
+    cache_key = compute_cache_key(data, revision=config.LESSON_CACHE_REVISION)
     base_filename = compute_base_filename(data.topic, force=force)
 
     if not force and cache_key in generation_cache:

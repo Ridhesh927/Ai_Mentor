@@ -72,6 +72,16 @@ if not math.isfinite(JOB_SHUTDOWN_GRACE_PERIOD_SECONDS) or JOB_SHUTDOWN_GRACE_PE
 # Maximum concurrent lesson-generation jobs
 MAX_ACTIVE_LESSON_JOBS = int(os.getenv("MAX_ACTIVE_LESSON_JOBS", "2") or "2")
 
+# Stable generation revision included in lesson cache keys.
+# Defaults to "1". Bump this value whenever lesson prompts, models, or
+# generation settings change so stale cached lessons are not reused.
+# Do not use timestamps or per-request randomness.
+DEFAULT_LESSON_CACHE_REVISION = "1"
+LESSON_CACHE_REVISION = (
+    os.getenv("LESSON_CACHE_REVISION", DEFAULT_LESSON_CACHE_REVISION).strip()
+    or DEFAULT_LESSON_CACHE_REVISION
+)
+
 # Suggested Retry-After delay (in seconds) for active job status polling
 try:
     JOB_STATUS_RETRY_AFTER_SECONDS = int(

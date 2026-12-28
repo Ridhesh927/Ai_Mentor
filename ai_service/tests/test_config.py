@@ -60,6 +60,26 @@ def test_config_custom_llm_timeout(monkeypatch):
     assert config.LLM_TIMEOUT_SECONDS == 45
 
 
+def test_config_lesson_cache_revision_default(monkeypatch):
+    monkeypatch.delenv("LESSON_CACHE_REVISION", raising=False)
+    config = import_config(monkeypatch)
+    assert config.DEFAULT_LESSON_CACHE_REVISION == "1"
+    assert config.LESSON_CACHE_REVISION == "1"
+
+
+def test_config_lesson_cache_revision_custom_value(monkeypatch):
+    monkeypatch.setenv("LESSON_CACHE_REVISION", "  2  ")
+    config = import_config(monkeypatch)
+    assert config.LESSON_CACHE_REVISION == "2"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t"])
+def test_config_lesson_cache_revision_empty_falls_back_to_default(monkeypatch, value):
+    monkeypatch.setenv("LESSON_CACHE_REVISION", value)
+    config = import_config(monkeypatch)
+    assert config.LESSON_CACHE_REVISION == "1"
+
+
 def test_get_model_config_uses_default_when_environment_value_is_unset(monkeypatch):
     config = import_config(monkeypatch)
     monkeypatch.delenv("TEST_MODEL", raising=False)

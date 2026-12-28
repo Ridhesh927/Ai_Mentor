@@ -113,6 +113,7 @@ Create `ai_service/backend/.env` from `ai_service/backend/.env.example`.
 | `GEMINI_EXPLAIN_MODEL` | Optional | Uses `gemini-3.8-flash` by default for Gemini code explanations |
 | `GROQ_MODEL` | Optional | Uses `llama-3.3-70b-versatile` by default for general Groq generation |
 | `GROQ_EXPLAIN_MODEL` | Optional | Uses `openai/gpt-oss-120b` by default for Groq code explanations |
+| `LESSON_CACHE_REVISION` | Optional | Stable lesson cache key revision (defaults to `1`); bump when lesson prompts, models, or generation settings change to invalidate cached lessons without timestamps or randomness |
 
 Setup output reports only variable names and `<configured>` markers. Do not commit `.env` files or share credential values.
 
