@@ -1,0 +1,52 @@
+
+name: Sync GitHub Issues to Google Sheets
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - closed
+      - reopened
+      - assigned
+      - unassigned
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+
+jobs:
+  sync-issue:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send issue to Google Sheets
+        env:
+          GOOGLE_SCRIPT_URL: ${{ secrets.GOOGLE_SCRIPT_URL }}
+          GOOGLE_SYNC_TOKEN: ${{ secrets.GOOGLE_SYNC_TOKEN }}
+          REPOSITORY: ${{ github.event.repository.full_name }}
+          ISSUE_JSON: ${{ toJson(github.event.issue) }}
+
+        run: |
+          set -e
+
+          PAYLOAD=$(jq -n \
+            --arg token "$GOOGLE_SYNC_TOKEN" \
+            --arg repository "$REPOSITORY" \
+            --argjson issue "$ISSUE_JSON" \
+            '{
+              token: $token,
+              repository: $repository,
+              issue: $issue
+            }')
+
+          RESPONSE=$(curl -sS -L --fail-with-body \
+            -X POST \
+            -H "Content-Type: application/json" \
+            --data "$PAYLOAD" \
+            "$GOOGLE_SCRIPT_URL")
+
+          echo "Google Sheets response: $RESPONSE"
+
+          echo "$RESPONSE" | jq -e '.success == true'
