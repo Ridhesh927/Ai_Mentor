@@ -52,9 +52,25 @@ def compute_base_filename(topic: str, force: bool = False) -> str:
     """Generate a clean, timestamped base filename for artifacts."""
     topic_clean = re.sub(r"[^\w\s-]", "", topic).strip().replace(" ", "_")
     topic_clean = topic_clean[:81]
+
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     unique_suffix = uuid.uuid4().hex[:8]
-    return f"{topic_clean}_{timestamp}_{unique_suffix}"
+
+    filename_suffix = f"_{timestamp}_{unique_suffix}"
+
+    max_extension_bytes = max(
+        len(ext.encode("utf-8"))
+        for ext in (".txt", ".mp3", ".mp4", ".vtt", ".srt")
+    )
+
+    topic_budget = 255 - len(filename_suffix.encode("utf-8")) - max_extension_bytes
+
+    topic_clean = (
+        topic_clean.encode("utf-8")[:topic_budget]
+        .decode("utf-8", errors="ignore")
+    )
+
+    return f"{topic_clean}{filename_suffix}"
 
 
 def remove_failed_generation_cache(base_filename: str) -> None:
