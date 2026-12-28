@@ -6,10 +6,10 @@ This document describes how the Large Language Model (LLM) providers are used by
 
 The service supports two LLM providers:
 
-| Provider | Purpose | Configuration |
-|---|---|---|
-| Gemini | Primary provider for all five endpoints | Requires `GEMINI_API_KEY` |
-| Groq | Fallback provider when applicable | Enabled when `GROQ_API_KEY` is configured |
+| Provider | Purpose                                 | Configuration                             |
+| -------- | --------------------------------------- | ----------------------------------------- |
+| Gemini   | Primary provider for all five endpoints | Requires `GEMINI_API_KEY`                 |
+| Groq     | Fallback provider when applicable       | Enabled when `GROQ_API_KEY` is configured |
 
 Gemini is attempted first. Groq is used as a fallback according to the behavior described for each endpoint below.
 
@@ -17,10 +17,10 @@ Gemini is attempted first. Groq is used as a fallback according to the behavior 
 
 The following model names are the defaults defined in `backend/config.py`. They can be overridden using environment variables.
 
-| Provider | General model | Code explanation model |
-|---|---|---|
-| Gemini | `gemini-2.5-flash` | `gemini-3.8-flash` |
-| Groq | `llama-3.3-70b-versatile` | `openai/gpt-oss-120b` |
+| Provider | General model             | Code explanation model |
+| -------- | ------------------------- | ---------------------- |
+| Gemini   | `gemini-2.5-flash`        | `gemini-3.8-flash`     |
+| Groq     | `llama-3.3-70b-versatile` | `openai/gpt-oss-120b`  |
 
 Environment variables:
 
@@ -37,12 +37,12 @@ The general model variables are used for lesson scripts, syllabuses, quizzes, an
 
 The default LLM timeout is configured using `LLM_TIMEOUT_SECONDS`.
 
-| Setting | Default |
-|---|---|
-| Timeout | 60 seconds |
-| Groq default temperature | 0.7 |
-| Groq default maximum output tokens | 2000 |
-| Gemini temperature | Not explicitly set unless provided by the caller |
+| Setting                            | Default                                          |
+| ---------------------------------- | ------------------------------------------------ |
+| Timeout                            | 60 seconds                                       |
+| Groq default temperature           | 0.7                                              |
+| Groq default maximum output tokens | 2000                                             |
+| Gemini temperature                 | Not explicitly set unless provided by the caller |
 
 Gemini receives its timeout in milliseconds, while Groq receives it in seconds.
 
@@ -60,17 +60,17 @@ Gemini receives its timeout in milliseconds, while Groq receives it in seconds.
 
 The request uses the `LessonRequest` schema.
 
-| Field | Required | Description |
-|---|---|---|
-| `course` | Yes | Course name, 1–100 characters |
-| `topic` | Yes | Lesson topic, 1–200 characters |
-| `celebrity` | No | Defaults to `modi` |
-| `language` | No | Defaults to `English` |
-| `preferences` | No | Optional lesson-generation preferences |
-| `voice_id` | No | Optional voice identifier |
-| `gender` | No | Optional voice gender |
-| `speech_rate` | No | Defaults to `+0%` |
-| `speech_pitch` | No | Defaults to `+0Hz` |
+| Field          | Required | Description                            |
+| -------------- | -------- | -------------------------------------- |
+| `course`       | Yes      | Course name, 1–100 characters          |
+| `topic`        | Yes      | Lesson topic, 1–200 characters         |
+| `celebrity`    | No       | Defaults to `modi`                     |
+| `language`     | No       | Defaults to `English`                  |
+| `preferences`  | No       | Optional lesson-generation preferences |
+| `voice_id`     | No       | Optional voice identifier              |
+| `gender`       | No       | Optional voice gender                  |
+| `speech_rate`  | No       | Defaults to `+0%`                      |
+| `speech_pitch` | No       | Defaults to `+0Hz`                     |
 
 **Provider order:**
 
@@ -81,13 +81,13 @@ The provider manager validates the generated script. If Gemini fails or its outp
 
 **Generation settings:**
 
-| Setting | Value |
-|---|---|
-| Gemini model | `GEMINI_MODEL` |
-| Groq model | `GROQ_MODEL` |
-| Maximum output tokens requested | 300 |
-| Temperature | Not explicitly set |
-| Timeout | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
+| Setting                         | Value                                      |
+| ------------------------------- | ------------------------------------------ |
+| Gemini model                    | `GEMINI_MODEL`                             |
+| Groq model                      | `GROQ_MODEL`                               |
+| Maximum output tokens requested | 300                                        |
+| Temperature                     | Not explicitly set                         |
+| Timeout                         | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
 
 The Groq provider uses its default temperature of 0.7. Gemini does not receive an explicit temperature setting.
 
@@ -121,10 +121,10 @@ The response includes the job ID and the expected video, text, and audio filenam
 
 The request uses the `SyllabusRequest` schema.
 
-| Field | Required | Description |
-|---|---|---|
-| `course_title` | Yes | Course title, 1–200 characters |
-| `category` | No | Course category, maximum 100 characters |
+| Field          | Required | Description                             |
+| -------------- | -------- | --------------------------------------- |
+| `course_title` | Yes      | Course title, 1–200 characters          |
+| `category`     | No       | Course category, maximum 100 characters |
 
 **Provider order:**
 
@@ -133,14 +133,14 @@ The request uses the `SyllabusRequest` schema.
 
 **Generation settings:**
 
-| Setting | Value |
-|---|---|
-| Gemini model | `GEMINI_MODEL` |
-| Groq model | `GROQ_MODEL` |
-| Maximum output tokens requested | 1000 |
-| Temperature | Not explicitly set |
-| JSON mode | Enabled |
-| Timeout | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
+| Setting                         | Value                                      |
+| ------------------------------- | ------------------------------------------ |
+| Gemini model                    | `GEMINI_MODEL`                             |
+| Groq model                      | `GROQ_MODEL`                               |
+| Maximum output tokens requested | 1000                                       |
+| Temperature                     | Not explicitly set                         |
+| JSON mode                       | Enabled                                    |
+| Timeout                         | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
 
 Groq uses its default temperature of 0.7. Gemini does not receive an explicit temperature setting.
 
@@ -170,9 +170,9 @@ The generation instructions request:
 
 The request uses the `QuizRequest` schema.
 
-| Field | Required | Description |
-|---|---|---|
-| `lesson` | Yes | Lesson text, 1–10,000 characters |
+| Field    | Required | Description                      |
+| -------- | -------- | -------------------------------- |
+| `lesson` | Yes      | Lesson text, 1–10,000 characters |
 
 The provider receives the lesson as JSON data:
 
@@ -187,13 +187,13 @@ The endpoint allows up to two generation attempts.
 
 **Generation settings:**
 
-| Setting | Value |
-|---|---|
-| Gemini model | `GEMINI_MODEL` |
-| Groq model | `GROQ_MODEL` |
-| Maximum output tokens requested | 2000 |
-| Temperature | Not explicitly set |
-| Timeout | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
+| Setting                         | Value                                      |
+| ------------------------------- | ------------------------------------------ |
+| Gemini model                    | `GEMINI_MODEL`                             |
+| Groq model                      | `GROQ_MODEL`                               |
+| Maximum output tokens requested | 2000                                       |
+| Temperature                     | Not explicitly set                         |
+| Timeout                         | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
 
 Groq uses its default temperature of 0.7. Gemini does not receive an explicit temperature setting.
 
@@ -225,10 +225,10 @@ Additional checks require:
 
 The request uses the `FlashcardRequest` schema.
 
-| Field | Required | Description |
-|---|---|---|
-| `transcript` | Yes | Lesson transcript, 1–30,000 characters |
-| `count` | No | Number of flashcards; defaults to 5 and must be between 5 and 10 |
+| Field        | Required | Description                                                      |
+| ------------ | -------- | ---------------------------------------------------------------- |
+| `transcript` | Yes      | Lesson transcript, 1–30,000 characters                           |
+| `count`      | No       | Number of flashcards; defaults to 5 and must be between 5 and 10 |
 
 The provider receives:
 
@@ -243,13 +243,13 @@ The endpoint allows up to two generation attempts.
 
 **Generation settings:**
 
-| Setting | Value |
-|---|---|
-| Gemini model | `GEMINI_MODEL` |
-| Groq model | `GROQ_MODEL` |
-| Maximum output tokens requested | 3000 |
-| Temperature | 0.4 for Groq fallback |
-| Timeout | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
+| Setting                         | Value                                      |
+| ------------------------------- | ------------------------------------------ |
+| Gemini model                    | `GEMINI_MODEL`                             |
+| Groq model                      | `GROQ_MODEL`                               |
+| Maximum output tokens requested | 3000                                       |
+| Temperature                     | 0.4 for Groq fallback                      |
+| Timeout                         | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
 
 Gemini does not receive an explicit temperature setting. Its provider implementation ignores the requested maximum output token argument.
 
@@ -281,11 +281,11 @@ Validation checks require:
 
 The request uses the `ExplainCodeRequest` schema.
 
-| Field | Required | Description |
-|---|---|---|
-| `code` | Yes | Code to analyze, 1–20,000 characters |
-| `language` | Yes | Programming language, 1–50 characters |
-| `mode` | Yes | Must be `explain`, `debug`, or `optimize` |
+| Field      | Required | Description                               |
+| ---------- | -------- | ----------------------------------------- |
+| `code`     | Yes      | Code to analyze, 1–20,000 characters      |
+| `language` | Yes      | Programming language, 1–50 characters     |
+| `mode`     | Yes      | Must be `explain`, `debug`, or `optimize` |
 
 **Provider order:**
 
@@ -294,13 +294,13 @@ The request uses the `ExplainCodeRequest` schema.
 
 **Generation settings:**
 
-| Setting | Value |
-|---|---|
-| Gemini model | `GEMINI_EXPLAIN_MODEL` |
-| Groq model | `GROQ_EXPLAIN_MODEL` |
-| Maximum output tokens requested | 4000 |
-| Temperature | 0.2 |
-| Timeout | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
+| Setting                         | Value                                      |
+| ------------------------------- | ------------------------------------------ |
+| Gemini model                    | `GEMINI_EXPLAIN_MODEL`                     |
+| Groq model                      | `GROQ_EXPLAIN_MODEL`                       |
+| Maximum output tokens requested | 4000                                       |
+| Temperature                     | 0.2                                        |
+| Timeout                         | `LLM_TIMEOUT_SECONDS` (default 60 seconds) |
 
 Gemini's provider implementation ignores the requested maximum output token argument. Groq applies the 4000-token limit.
 
@@ -335,13 +335,13 @@ Request validation occurs before the endpoint's LLM generation logic.
 
 ## 5. Provider Fallback Summary
 
-| Endpoint | Primary provider | Groq fallback condition | Final failure behavior |
-|---|---|---|---|
-| `/generate` | Gemini | Gemini generation or script validation fails | Background job marked failed if both providers fail |
-| `/generate-syllabus` | Gemini | Gemini raises an exception | HTTP 503 |
-| `/generate-quiz` | Gemini | Gemini API call raises an exception | Empty questions list after failure |
-| `/generate-flashcards` | Gemini | Gemini API call raises an exception and Groq client is available | HTTP 503 |
-| `/explain-code` | Gemini | Gemini raises an exception | HTTP 502 |
+| Endpoint               | Primary provider | Groq fallback condition                                          | Final failure behavior                              |
+| ---------------------- | ---------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
+| `/generate`            | Gemini           | Gemini generation or script validation fails                     | Background job marked failed if both providers fail |
+| `/generate-syllabus`   | Gemini           | Gemini raises an exception                                       | HTTP 503                                            |
+| `/generate-quiz`       | Gemini           | Gemini API call raises an exception                              | Empty questions list after failure                  |
+| `/generate-flashcards` | Gemini           | Gemini API call raises an exception and Groq client is available | HTTP 503                                            |
+| `/explain-code`        | Gemini           | Gemini raises an exception                                       | HTTP 502                                            |
 
 **Important distinction:** Quiz and flashcard generation do not immediately switch to Groq when Gemini returns a response that fails JSON parsing or output validation. They retry the generation, beginning with Gemini again.
 
