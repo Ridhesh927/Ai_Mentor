@@ -3,10 +3,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from fastapi import HTTPException
-
 from backend.schemas.lessons import FlashcardRequest
 from backend.services.providers import manager
+from fastapi import HTTPException
 
 
 def make_cards(fronts):
@@ -95,11 +94,11 @@ def test_repeated_duplicate_flashcards_return_http_503():
             return_value=SimpleNamespace(text=json.dumps(duplicate_cards)),
         ) as gemini,
         patch.object(manager, "generate_groq_content") as groq,
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            manager.generate_flashcards(
-                FlashcardRequest(transcript="Biology lesson", count=5)
-            )
+        manager.generate_flashcards(
+            FlashcardRequest(transcript="Biology lesson", count=5)
+        )
 
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail == "Failed to generate flashcards"
