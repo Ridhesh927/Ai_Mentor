@@ -301,6 +301,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d ai_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7
 
@@ -347,6 +356,7 @@ jobs:
         env:
           GEMINI_API_KEY: ci-dummy-key
           GROQ_API_KEY: ci-dummy-key
+          REDIS_URL: redis://localhost:6379/0
           CLOUDINARY_CLOUD_NAME: ci-dummy
           CLOUDINARY_API_KEY: ci-dummy
           CLOUDINARY_API_SECRET: ci-dummy
