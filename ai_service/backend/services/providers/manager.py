@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from typing import Any
 
 from fastapi import HTTPException
@@ -34,8 +33,6 @@ from backend.services.providers.validation import (
     validate_lesson_script,
 )
 from backend.utils.logging_utils import log_event, short_error
-
-logger = logging.getLogger(__name__)
 
 gemini_provider = GeminiProvider()
 groq_provider = GroqProvider()
@@ -170,9 +167,11 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                logger.warning(
-                    "Gemini flashcard generation failed: %s",
-                    gemini_error,
+                log_event(
+                    "WARN",
+                    "Gemini flashcard generation failed",
+                    attempt=attempt + 1,
+                    error=short_error(gemini_error),
                 )
                 if not get_groq_client():
                     raise
@@ -202,10 +201,11 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 for index, card in enumerate(cards, start=1)
             ]
         except Exception as error:
-            logger.warning(
-                "Flashcard generation attempt %s failed: %s",
-                attempt + 1,
-                error,
+            log_event(
+                "WARN",
+                "Flashcard generation attempt failed",
+                attempt=attempt + 1,
+                error=short_error(error),
             )
 
     raise HTTPException(
@@ -316,12 +316,20 @@ def explain_code(data: ExplainCodeRequest) -> ExplainCodeResponse:
     try:
         return ExplainCodeResponse.model_validate(gemini_provider.explain_code(data))
     except Exception as gemini_error:
-        print(f"Gemini failed: {gemini_error}. Trying Groq...")
+        log_event(
+            "WARN",
+            "Gemini code analysis failed",
+            error=short_error(gemini_error),
+        )
         try:
             return ExplainCodeResponse.model_validate(groq_provider.explain_code(data))
         except Exception as groq_error:
-            print(f"Groq failed: {groq_error}")
+            log_event(
+                "ERROR",
+                "Groq code analysis failed",
+                error=short_error(groq_error),
+            )
             raise HTTPException(
                 status_code=502,
                 detail="Both AI providers failed to analyze the code.",
-            ) from groq_error
+            ) from None
