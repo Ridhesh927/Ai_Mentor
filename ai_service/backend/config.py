@@ -47,7 +47,10 @@ def get_model_config(name: str, default: str) -> str:
 # Required: Primary AI provider
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = get_model_config("GEMINI_MODEL", "gemini-2.5-flash")
-GEMINI_EXPLAIN_MODEL = get_model_config("GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash")
+GEMINI_CHAT_MODEL = get_model_config("GEMINI_CHAT_MODEL", GEMINI_MODEL)
+GEMINI_EXPLAIN_MODEL = get_model_config(
+    "GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash"
+)
 
 # Internal authentication for backend requests
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY")
@@ -58,6 +61,9 @@ if FFMPEG_TIMEOUT_SECONDS < 1:
     raise ValueError("FFMPEG_TIMEOUT_SECONDS must be positive")
 
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60") or "60")
+CHAT_TIMEOUT_MS = int(os.getenv("CHAT_TIMEOUT_MS", "20000") or "20000")
+if CHAT_TIMEOUT_MS < 1:
+    raise ValueError("CHAT_TIMEOUT_MS must be positive")
 # Grace period for active jobs during service shutdown
 try:
     JOB_SHUTDOWN_GRACE_PERIOD_SECONDS = float(os.getenv("JOB_SHUTDOWN_GRACE_PERIOD_SECONDS", "30"))

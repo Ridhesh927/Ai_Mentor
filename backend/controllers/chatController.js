@@ -36,6 +36,8 @@ async function* forwardChatEvents(body, lesson) {
         const route = Object.values(APP_ROUTES).includes(data.route) ? data.route : null;
         yield encodeEvent("done", { ...data, route, ...lessonSources(lesson, data) });
         break;
+      } else if (name === "reset") {
+        yield encodeEvent("reset", {});
       } else if (name === "error") {
         finished = true;
         yield encodeEvent("error", { category: data.category || "generic" });
@@ -282,7 +284,12 @@ export const chatWithAssistant = async (req, res, next) => {
           stream: true,
           signal: controller.signal,
         });
-        if (!result.ok) return res.json({ route: null, error: result.category });
+        if (!result.ok) {
+          return res.status(503).json({
+            success: false,
+            code: "AI_PROVIDER_UNAVAILABLE",
+          });
+        }
         res.set({
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache, no-transform",
@@ -307,7 +314,10 @@ export const chatWithAssistant = async (req, res, next) => {
       lessonContext,
     });
     if (!result.ok) {
-      return res.json({ route: null, error: result.category });
+      return res.status(503).json({
+        success: false,
+        code: "AI_PROVIDER_UNAVAILABLE",
+      });
     }
     if (result.refused)
       return localizedReply(res, "out_of_scope", {}, { route: null, refused: true });

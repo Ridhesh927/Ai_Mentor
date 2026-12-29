@@ -9,6 +9,7 @@ export async function getAccessToken() {
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_SCOPE = "ai:access",
+    OAUTH_AUDIENCE,
   } = process.env;
 
   if (!OAUTH_TOKEN_URL || !OAUTH_CLIENT_ID || !OAUTH_CLIENT_SECRET) {
@@ -20,6 +21,7 @@ export async function getAccessToken() {
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_SCOPE,
+    OAUTH_AUDIENCE,
   ]);
   if (cachedConfig === config && cachedToken && Date.now() < tokenExpiresAt - 60000) {
     return cachedToken;
@@ -27,6 +29,11 @@ export async function getAccessToken() {
   if (pendingRequests.has(config)) return pendingRequests.get(config);
   const pendingRequest = (async () => {
     const credentials = Buffer.from(`${OAUTH_CLIENT_ID}:${OAUTH_CLIENT_SECRET}`).toString("base64");
+    const body = new URLSearchParams({
+      grant_type: "client_credentials",
+      scope: OAUTH_SCOPE,
+    });
+    if (OAUTH_AUDIENCE?.trim()) body.set("audience", OAUTH_AUDIENCE.trim());
 
     const response = await fetch(OAUTH_TOKEN_URL, {
       method: "POST",
@@ -35,10 +42,7 @@ export async function getAccessToken() {
         Authorization: `Basic ${credentials}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({
-        grant_type: "client_credentials",
-        scope: OAUTH_SCOPE,
-      }),
+      body,
       signal: AbortSignal.timeout(10000),
     });
 

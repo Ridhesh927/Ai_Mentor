@@ -1,13 +1,20 @@
 import json
-import logging
 import re
+import time
 
-from backend.config import GEMINI_API_KEY
+from backend.config import (
+    CHAT_TIMEOUT_MS,
+    GEMINI_API_KEY,
+    GEMINI_CHAT_MODEL,
+    GROQ_API_KEY,
+    GROQ_ENABLED,
+    GROQ_MODEL,
+)
 from backend.services.providers.gemini_provider import (
     generate_gemini_chat_content,
 )
-
-logger = logging.getLogger(__name__)
+from backend.services.providers.groq_provider import generate_groq_chat_content
+from backend.utils.logging_utils import log_event
 
 MESSAGES = {
     "config": "The AI Assistant is currently offline due to missing API configuration. Please try again later.",
@@ -146,7 +153,13 @@ def clean_grounded_reply(reply):
 
 
 def generate_assistant_response(data):
-    if not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key":
+    gemini_configured = bool(
+        GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key"
+    )
+    groq_configured = bool(
+        GROQ_ENABLED and GROQ_API_KEY and GROQ_API_KEY != "your_groq_api_key"
+    )
+    if not gemini_configured and not groq_configured:
         return {
             "reply": None,
             "route": None,
@@ -155,75 +168,96 @@ def generate_assistant_response(data):
 
     system_instruction, contents = prepare_assistant_prompt(data)
 
-    try:
-        response = generate_gemini_chat_content(
-            system_instruction=system_instruction,
-            contents=contents,
-        )
+    providers = []
+    if gemini_configured:
+        providers.append(("gemini", GEMINI_CHAT_MODEL, generate_gemini_chat_content))
+    if groq_configured:
+        providers.append(("groq", GROQ_MODEL, generate_groq_chat_content))
 
-        finish_reasons = [
-            getattr(candidate, "finish_reason", None) or getattr(candidate, "finishReason", None)
-            for candidate in (getattr(response, "candidates", None) or [])
-        ]
+    deadline = time.monotonic() + CHAT_TIMEOUT_MS / 1000
+    last_category = "unavailable"
+    for index, (provider, model, generate) in enumerate(providers):
+        started = time.monotonic()
+        remaining = max(0.001, deadline - started)
+        timeout = remaining / (len(providers) - index)
+        try:
+            response = generate(
+                system_instruction=system_instruction,
+                contents=contents,
+                model=model,
+                timeout=timeout,
+            )
 
-        blocked_reasons = {
-            "SAFETY",
-            "RECITATION",
-            "BLOCKLIST",
-            "PROHIBITED_CONTENT",
-        }
+            if provider == "gemini":
+                finish_reasons = [
+                    getattr(candidate, "finish_reason", None)
+                    or getattr(candidate, "finishReason", None)
+                    for candidate in (getattr(response, "candidates", None) or [])
+                ]
+                blocked_reasons = {
+                    "SAFETY",
+                    "RECITATION",
+                    "BLOCKLIST",
+                    "PROHIBITED_CONTENT",
+                }
+                if any(
+                    str(reason).split(".")[-1] in blocked_reasons
+                    for reason in finish_reasons
+                ):
+                    return {
+                        "reply": None,
+                        "route": None,
+                        "error": "moderated",
+                    }
+                reply = response.text
+            else:
+                reply = response.choices[0].message.content
 
-        if any(str(reason).split(".")[-1] in blocked_reasons for reason in finish_reasons):
+            if not isinstance(reply, str) or not reply.strip():
+                raise ValueError("Provider returned an empty response")
+            if reply.lstrip().startswith(OUT_OF_SCOPE_MARKER):
+                return {
+                    "reply": MESSAGES["out_of_scope"],
+                    "route": None,
+                    "error": None,
+                    "refused": True,
+                }
+
+            reply, route, not_in_lesson = clean_grounded_reply(reply)
+            if not reply:
+                raise ValueError("Provider returned an empty response")
+
+            log_event(
+                "INFO",
+                "Assistant provider response generated",
+                provider=provider,
+                model=model,
+                latency_ms=round((time.monotonic() - started) * 1000),
+            )
             return {
-                "reply": None,
-                "route": None,
-                "error": "moderated",
-            }
-
-        reply = response.text
-
-        if not isinstance(reply, str) or not reply.strip():
-            return {
-                "reply": None,
-                "route": None,
-                "error": "malformed_response",
-            }
-        if reply.lstrip().startswith(OUT_OF_SCOPE_MARKER):
-            return {
-                "reply": MESSAGES["out_of_scope"],
-                "route": None,
+                "reply": reply,
+                "route": route,
                 "error": None,
-                "refused": True,
+                "refused": False,
+                **({"notInLesson": True} if not_in_lesson else {}),
             }
+        except Exception as error:
+            last_category = (
+                "malformed_response"
+                if isinstance(error, ValueError)
+                else classify_error(error)
+            )
+            log_event(
+                "WARN",
+                "Assistant provider request failed",
+                provider=provider,
+                model=model,
+                latency_ms=round((time.monotonic() - started) * 1000),
+                error=last_category,
+            )
 
-        reply, route, not_in_lesson = clean_grounded_reply(reply)
-
-        if not reply:
-            return {
-                "reply": None,
-                "route": None,
-                "error": "malformed_response",
-            }
-
-        return {
-            "reply": reply,
-            "route": route,
-            "error": None,
-            "refused": False,
-            **({"notInLesson": True} if not_in_lesson else {}),
-        }
-
-    except Exception as error:
-        category = classify_error(error)
-
-        logger.warning(
-            "Assistant AI request failed: category=%s status=%s",
-            category,
-            getattr(error, "status", None),
-        )
-
-        return {
-            "reply": None,
-            "route": None,
-            "error": category,
-        }
+    return {
+        "reply": None,
+        "route": None,
+        "error": last_category,
+    }

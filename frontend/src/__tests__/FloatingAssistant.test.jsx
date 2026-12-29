@@ -300,6 +300,37 @@ describe("FloatingAssistant regression tests", () => {
     expect(axios.post).toHaveBeenCalledTimes(2);
   });
 
+  it("offers a retry for provider outages without duplicating the user turn", async () => {
+    axios.post
+      .mockRejectedValueOnce({
+        response: { status: 503, data: { success: false, code: "AI_PROVIDER_UNAVAILABLE" } },
+      })
+      .mockResolvedValueOnce({ data: { reply: "Recovered answer." } });
+    const { input, sendButton } = openAssistant();
+    fireEvent.change(input, { target: { value: "Explain Python loops" } });
+    fireEvent.click(sendButton);
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+
+    expect(await screen.findByText("Recovered answer.")).toBeInTheDocument();
+    expect(axios.post).toHaveBeenLastCalledWith(
+      "/api/assistant/chat",
+      {
+        message: "Explain Python loops",
+        history: [],
+      },
+      {
+        headers: {
+          Authorization: "Bearer test-token",
+          Accept: "text/event-stream",
+        },
+        onDownloadProgress: expect.any(Function),
+      },
+    );
+    expect(screen.getAllByText("Explain Python loops")).toHaveLength(1);
+  });
+
   it("preserves multiline assistant replies", async () => {
     axios.post.mockResolvedValue({
       data: { reply: "First line\nSecond line\nThird line" },
