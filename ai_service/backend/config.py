@@ -90,6 +90,16 @@ for setting_name, setting_value in (
 if not REDIS_URL:
     raise ValueError("REDIS_URL must not be empty.")
 
+# Stable generation revision included in lesson cache keys.
+# Defaults to "1". Bump this value whenever lesson prompts, models, or
+# generation settings change so stale cached lessons are not reused.
+# Do not use timestamps or per-request randomness.
+DEFAULT_LESSON_CACHE_REVISION = "1"
+LESSON_CACHE_REVISION = (
+    os.getenv("LESSON_CACHE_REVISION", DEFAULT_LESSON_CACHE_REVISION).strip()
+    or DEFAULT_LESSON_CACHE_REVISION
+)
+
 # Suggested Retry-After delay (in seconds) for active job status polling
 try:
     JOB_STATUS_RETRY_AFTER_SECONDS = int(

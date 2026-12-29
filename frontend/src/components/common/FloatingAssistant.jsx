@@ -9,7 +9,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { OPEN_ASSISTANT_EVENT } from "../dashboard/QuickActions";
@@ -67,6 +67,7 @@ const localizeControllerReply = (data, t) => {
 const FloatingAssistant = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -182,10 +183,11 @@ const FloatingAssistant = () => {
           streamError = "generic";
         }
       };
+      const courseId = location.pathname.match(/^\/learning\/(\d+)(?:\/|$)/)?.[1];
       const send = () =>
         axios.post(
           "/api/assistant/chat",
-          { message, history },
+          { message, history, ...(courseId ? { courseId: Number(courseId) } : {}) },
           {
             headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
             onDownloadProgress: (progress) => {
@@ -240,6 +242,8 @@ const FloatingAssistant = () => {
               : JSON.stringify(data.reply),
         route: data.route || null,
         lessonId: data.lessonId || null,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        sourceCourseId: data.sourceCourseId || null,
         isError: Boolean(data.error),
       });
     } catch (error) {
@@ -491,6 +495,21 @@ const FloatingAssistant = () => {
                       }`}
                     >
                       <p className="whitespace-pre-wrap">{message.text}</p>
+                      {message.sourceCourseId &&
+                        message.sources?.map((source) => (
+                          <button
+                            key={source.lessonId}
+                            type="button"
+                            onClick={() =>
+                              navigate(`/learning/${message.sourceCourseId}`, {
+                                state: { lessonId: source.lessonId },
+                              })
+                            }
+                            className="mt-2 block text-left text-xs font-semibold text-blue-600 underline dark:text-blue-300"
+                          >
+                            Lesson source: {source.title}
+                          </button>
+                        ))}
                       {message.route && (
                         <button
                           type="button"

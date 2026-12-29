@@ -113,6 +113,7 @@ Create `ai_service/backend/.env` from `ai_service/backend/.env.example`.
 | `GEMINI_EXPLAIN_MODEL` | Optional | Uses `gemini-3.8-flash` by default for Gemini code explanations |
 | `GROQ_MODEL` | Optional | Uses `llama-3.3-70b-versatile` by default for general Groq generation |
 | `GROQ_EXPLAIN_MODEL` | Optional | Uses `openai/gpt-oss-120b` by default for Groq code explanations |
+| `LESSON_CACHE_REVISION` | Optional | Stable lesson cache key revision (defaults to `1`); bump when lesson prompts, models, or generation settings change to invalidate cached lessons without timestamps or randomness |
 
 Setup output reports only variable names and `<configured>` markers. Do not commit `.env` files or share credential values.
 
@@ -158,6 +159,8 @@ The development runner:
 - stops only processes started by the current terminal when `Ctrl+C` is pressed.
 
 The local AI API is available at `http://127.0.0.1:8000`. Interactive FastAPI documentation is available at `http://127.0.0.1:8000/docs`. The Node.js backend must use `AI_SERVICE_URL=http://127.0.0.1:8000`.
+
+For the endpoint index, implementation locations, and related guides, see the [AI Service API Reference](../docs/ai_service/api-reference.md).
 
 For direct debugging only, the underlying entry point is `ai_service/backend/graceful_server.py`.
 

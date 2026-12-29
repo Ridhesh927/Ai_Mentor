@@ -192,6 +192,20 @@ describe("FloatingAssistant regression tests", () => {
     expect(screen.queryByText("A loop")).not.toBeInTheDocument();
   });
 
+  it("shows the lesson source returned with a reply", async () => {
+    axios.post.mockResolvedValue({
+      data: {
+        reply: "A loop repeats.",
+        sources: [{ lessonId: 9, title: "Loops" }],
+        sourceCourseId: 4,
+      },
+    });
+    const { input, sendButton } = openAssistant();
+    fireEvent.change(input, { target: { value: "Explain loops" } });
+    fireEvent.click(sendButton);
+    expect(await screen.findByRole("button", { name: "Lesson source: Loops" })).toBeInTheDocument();
+  });
+
   it("restarts an interrupted reply once and discards the partial text", async () => {
     axios.post
       .mockResolvedValueOnce({
