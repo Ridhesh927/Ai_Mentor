@@ -10,6 +10,7 @@ from groq import APITimeoutError
 
 from backend.schemas.lessons import (
     ExplainCodeRequest,
+    ExplainCodeResponse,
     Flashcard,
     FlashcardRequest,
     LessonRequest,
@@ -306,14 +307,14 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
     )
 
 
-def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
+def explain_code(data: ExplainCodeRequest) -> ExplainCodeResponse:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""
     try:
-        return gemini_provider.explain_code(data)
+        return ExplainCodeResponse.model_validate(gemini_provider.explain_code(data))
     except Exception as gemini_error:
         print(f"Gemini failed: {gemini_error}. Trying Groq...")
         try:
-            return groq_provider.explain_code(data)
+            return ExplainCodeResponse.model_validate(groq_provider.explain_code(data))
         except Exception as groq_error:
             print(f"Groq failed: {groq_error}")
             raise HTTPException(

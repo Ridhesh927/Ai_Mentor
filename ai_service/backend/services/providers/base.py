@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.schemas.lessons import (
     ExplainCodeRequest,
+    ExplainCodeResponse,
     Flashcard,
     FlashcardRequest,
     LessonRequest,
@@ -416,7 +417,4 @@ class BaseAIProvider(ABC):
             temperature=0.2,
             max_tokens=4000,
         )
-        if not isinstance(result, dict) or not EXPLAIN_CODE_REQUIRED_KEYS.issubset(result):
-            raise ValueError("AI response is missing required fields.")
-
-        return result
+        return ExplainCodeResponse.model_validate(result).model_dump()
