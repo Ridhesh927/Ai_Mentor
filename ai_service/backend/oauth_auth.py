@@ -149,4 +149,10 @@ class OAuth2Middleware:
             await response(scope, receive, send)
             return
 
+        # Expose only verified client identity claims to downstream services.
+        scope.setdefault("state", {})["oauth_claims"] = {
+            "client_id": claims.get("client_id"),
+            "azp": claims.get("azp"),
+        }
+
         await self.app(scope, receive, send)

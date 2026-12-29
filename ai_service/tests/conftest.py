@@ -25,3 +25,14 @@ def bypass_oauth_middleware(monkeypatch):
         await self.app(scope, receive, send)
 
     monkeypatch.setattr(module.OAuth2Middleware, "__call__", passthrough)
+
+@pytest.fixture(autouse=True)
+def allow_rate_limited_endpoint_tests(monkeypatch):
+    """Use a successful fake Redis response in endpoint contract tests."""
+    module = importlib.import_module("backend.services.rate_limiter")
+
+    class FakeRedis:
+        async def eval(self, *args):
+            return [1, 60]
+
+    monkeypatch.setattr(module, "redis_client", FakeRedis())

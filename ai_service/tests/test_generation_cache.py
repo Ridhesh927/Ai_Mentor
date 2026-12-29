@@ -36,10 +36,19 @@ from backend.services.job_tracker import active_jobs
 
 
 @pytest.fixture(autouse=True)
-def clear_generation_caches():
+def clear_generation_caches(monkeypatch):
     api.generation_cache.clear()
     api.job_status.clear()
     active_jobs.clear()
+
+    async def allow_lesson_rate_limit(request, category="interactive"):
+        return None
+
+    monkeypatch.setitem(
+        api.generate_lesson.__globals__,
+        "enforce_rate_limit",
+        allow_lesson_rate_limit,
+    )
 
     yield
 
@@ -68,7 +77,9 @@ def make_request(**overrides):
 
 
 def generate(req):
-    return api.generate_lesson(req, BackgroundTasks())
+    return asyncio.run(
+        api.generate_lesson(req, BackgroundTasks(), request=None)
+    )
 
 
 def test_identical_requests_reuse_cached_job():
@@ -190,10 +201,13 @@ def test_real_generation_failure_clears_cache_and_allows_retry():
 
 def test_force_regeneration_does_not_replace_normal_cache_entry():
     normal = generate(make_request())
-    forced = api.generate_lesson(
-        make_request(),
-        BackgroundTasks(),
-        force=True,
+    forced = asyncio.run(
+        api.generate_lesson(
+            make_request(),
+            BackgroundTasks(),
+            request=None,
+            force=True,
+        )
     )
     cached = generate(make_request())
 
@@ -224,7 +238,9 @@ def test_long_topic_truncates_base_filename_and_cache():
     assert cached_result["filename"] == f"{job_id}.mp4"
 
     # Forced regeneration: also produces truncated filename
-    forced_result = api.generate_lesson(req, BackgroundTasks(), force=True)
+    forced_result = asyncio.run(
+        api.generate_lesson(req, BackgroundTasks(), request=None, force=True)
+    )
     assert forced_result["cached"] is False
     assert forced_result["jobId"] != job_id
     assert forced_result["jobId"].startswith("A" * 81 + "_")
