@@ -315,9 +315,7 @@ test("feedback creates a completed-course review and recomputes the course ratin
     return [record, true];
   };
 
-  CourseFeedback.findAll = async () => [
-    { avgRating: "4.5", totalReviews: "2" },
-  ];
+  CourseFeedback.findAll = async () => [{ avgRating: "4.5", totalReviews: "2" }];
 
   let courseUpdate;
 
@@ -355,10 +353,7 @@ test("feedback creates a completed-course review and recomputes the course ratin
   });
   assert.equal(findArgs.defaults.review, "Great");
 
-  assert.deepEqual(courseUpdate, [
-    { rating: 4.5 },
-    { where: { id: 7 } },
-  ]);
+  assert.deepEqual(courseUpdate, [{ rating: 4.5 }, { where: { id: 7 } }]);
 
   assert.equal(state.body.totalReviews, 2);
 });
@@ -400,10 +395,7 @@ test("feedback rejects enrolled users who have not completed all lessons", async
 });
 
 test("feedback rejects users who completed only some lessons", async () => {
-  Lesson.findAll = async () => [
-    { id: 11 },
-    { id: 12 },
-  ];
+  Lesson.findAll = async () => [{ id: 11 }, { id: 12 }];
 
   const { state, res } = response();
 

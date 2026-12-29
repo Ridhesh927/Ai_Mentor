@@ -53,17 +53,12 @@ const validateReviewCompletion = async (courseId, purchasedCourses) => {
   }
 
   const completedLessonIds = new Set(
-    (enrollment.progress?.completedLessons || [])
-      .map((lesson) =>
-        lesson && typeof lesson === "object"
-          ? String(lesson.lessonId)
-          : String(lesson),
-      ),
+    (enrollment.progress?.completedLessons || []).map((lesson) =>
+      lesson && typeof lesson === "object" ? String(lesson.lessonId) : String(lesson),
+    ),
   );
 
-  const completed = lessons.every((lesson) =>
-    completedLessonIds.has(String(lesson.id)),
-  );
+  const completed = lessons.every((lesson) => completedLessonIds.has(String(lesson.id)));
 
   return {
     enrolled: true,
@@ -81,11 +76,7 @@ export const submitFeedback = async (req, res, next) => {
     const userId = req.user.id;
 
     if (!Number.isSafeInteger(courseId) || courseId <= 0) {
-      return forwardError(
-        next,
-        res,
-        new BadRequestError("Invalid course ID"),
-      );
+      return forwardError(next, res, new BadRequestError("Invalid course ID"));
     }
 
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
@@ -97,11 +88,7 @@ export const submitFeedback = async (req, res, next) => {
     }
 
     if (typeof review !== "string") {
-      return forwardError(
-        next,
-        res,
-        new BadRequestError("Review must be valid text"),
-      );
+      return forwardError(next, res, new BadRequestError("Review must be valid text"));
     }
 
     const trimmedReview = review.trim();
@@ -110,26 +97,17 @@ export const submitFeedback = async (req, res, next) => {
       return forwardError(
         next,
         res,
-        new BadRequestError(
-          `Review cannot exceed ${MAX_REVIEW_LENGTH} characters`,
-        ),
+        new BadRequestError(`Review cannot exceed ${MAX_REVIEW_LENGTH} characters`),
       );
     }
 
     const course = await Course.findByPk(courseId);
 
     if (!course) {
-      return forwardError(
-        next,
-        res,
-        new NotFoundError("Course not found"),
-      );
+      return forwardError(next, res, new NotFoundError("Course not found"));
     }
 
-    const eligibility = await validateReviewCompletion(
-      courseId,
-      req.user.purchasedCourses,
-    );
+    const eligibility = await validateReviewCompletion(courseId, req.user.purchasedCourses);
 
     if (!eligibility.enrolled) {
       return forwardError(
@@ -143,9 +121,7 @@ export const submitFeedback = async (req, res, next) => {
       return forwardError(
         next,
         res,
-        new ForbiddenError(
-          "You must complete all lessons before submitting a review",
-        ),
+        new ForbiddenError("You must complete all lessons before submitting a review"),
       );
     }
 
@@ -183,10 +159,7 @@ export const submitFeedback = async (req, res, next) => {
     const avgRating = Number(aggregate?.avgRating || 0).toFixed(1);
     const totalReviews = Number(aggregate?.totalReviews || 0);
 
-    await Course.update(
-      { rating: Number(avgRating) },
-      { where: { id: courseId } },
-    );
+    await Course.update({ rating: Number(avgRating) }, { where: { id: courseId } });
 
     return res.status(created ? 201 : 200).json({
       message: created ? "Review submitted successfully" : "Review updated successfully",
@@ -218,11 +191,7 @@ export const getCourseFeedback = async (req, res, next) => {
     const courseId = Number(req.params.courseId);
 
     if (!Number.isSafeInteger(courseId) || courseId <= 0) {
-      return forwardError(
-        next,
-        res,
-        new BadRequestError("Invalid course ID"),
-      );
+      return forwardError(next, res, new BadRequestError("Invalid course ID"));
     }
 
     // Pagination: 10 reviews per page, maximum 50.
@@ -236,11 +205,7 @@ export const getCourseFeedback = async (req, res, next) => {
       limit < 1 ||
       limit > 50
     ) {
-      return forwardError(
-        next,
-        res,
-        new BadRequestError("Invalid pagination parameters"),
-      );
+      return forwardError(next, res, new BadRequestError("Invalid pagination parameters"));
     }
 
     const offset = (page - 1) * limit;
@@ -248,16 +213,11 @@ export const getCourseFeedback = async (req, res, next) => {
     // Fetch only the reviews required for the current page.
     const reviews = await CourseFeedback.findAll({
       where: { courseId },
-      attributes: [
-        "id",
-        "rating",
-        "review",
-        "userName",
-        "userAvatar",
-        "createdAt",
-        "updatedAt",
+      attributes: ["id", "rating", "review", "userName", "userAvatar", "createdAt", "updatedAt"],
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
       ],
-      order: [["createdAt", "DESC"], ["id", "DESC"]],
       limit,
       offset,
     });
@@ -278,10 +238,7 @@ export const getCourseFeedback = async (req, res, next) => {
     // Calculate rating breakdown across ALL reviews, not just this page.
     const ratingCounts = await CourseFeedback.findAll({
       where: { courseId },
-      attributes: [
-        "rating",
-        [sequelize.fn("COUNT", sequelize.col("id")), "count"],
-      ],
+      attributes: ["rating", [sequelize.fn("COUNT", sequelize.col("id")), "count"]],
       group: ["rating"],
       raw: true,
     });

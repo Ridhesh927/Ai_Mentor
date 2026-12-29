@@ -190,38 +190,41 @@ export default function CourseFeedback({
     user.purchasedCourses.some((c) => Number(c.courseId) === Number(courseId));
 
   /* ── fetch all reviews ── */
-  const fetchFeedback = useCallback(async (page = 1) => {
-  try {
-    setLoading(true);
+  const fetchFeedback = useCallback(
+    async (page = 1) => {
+      try {
+        setLoading(true);
 
-    const res = await fetch(
-      `${API_BASE_URL}/api/courses/${courseId}/feedback?page=${page}&limit=10`,
-    );
+        const res = await fetch(
+          `${API_BASE_URL}/api/courses/${courseId}/feedback?page=${page}&limit=10`,
+        );
 
-    if (!res.ok) {
-      throw new Error("Failed to load course reviews");
-    }
+        if (!res.ok) {
+          throw new Error("Failed to load course reviews");
+        }
 
-    const json = await res.json();
+        const json = await res.json();
 
-    setData(json);
+        setData(json);
 
-    setPagination(
-      json.pagination || {
-        currentPage: page,
-        limit: 10,
-        totalPages: 0,
-        hasNextPage: false,
-        hasPreviousPage: false,
-      },
-    );
-  } catch (e) {
-    console.error("fetchFeedback:", e);
-    toast.error("Unable to load course reviews.");
-  } finally {
-    setLoading(false);
-  }
-}, [courseId]);
+        setPagination(
+          json.pagination || {
+            currentPage: page,
+            limit: 10,
+            totalPages: 0,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        );
+      } catch (e) {
+        console.error("fetchFeedback:", e);
+        toast.error("Unable to load course reviews.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [courseId],
+  );
 
   /* ── fetch user's own review ── */
   const fetchMyFeedback = useCallback(async () => {
@@ -243,17 +246,17 @@ export default function CourseFeedback({
     }
   }, [courseId, user, token]);
 
-useEffect(() => {
-  setCurrentPage(1);
-}, [courseId]);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [courseId]);
 
   useEffect(() => {
-  fetchFeedback(currentPage);
-}, [fetchFeedback, currentPage]);
+    fetchFeedback(currentPage);
+  }, [fetchFeedback, currentPage]);
 
-useEffect(() => {
-  fetchMyFeedback();
-}, [fetchMyFeedback]);
+  useEffect(() => {
+    fetchMyFeedback();
+  }, [fetchMyFeedback]);
 
   const openEdit = (review) => {
     setDraftRating(review.rating);
@@ -286,10 +289,7 @@ useEffect(() => {
       }
       toast.success(json?.message || "Review submitted!");
       setShowForm(false);
-      await Promise.all([
-        fetchFeedback(currentPage),
-        fetchMyFeedback(),
-      ]);
+      await Promise.all([fetchFeedback(currentPage), fetchMyFeedback()]);
       window.dispatchEvent(new CustomEvent("courseFeedbackUpdated", { detail: { courseId } }));
       if (onSubmitSuccess) onSubmitSuccess();
     } catch (err) {
@@ -325,9 +325,9 @@ useEffect(() => {
       setDraftReview("");
       setShowForm(false);
       if (currentPage > 1 && reviews.length === 1) {
-          setCurrentPage((previousPage) => previousPage - 1);
+        setCurrentPage((previousPage) => previousPage - 1);
       } else {
-          await fetchFeedback(currentPage);
+        await fetchFeedback(currentPage);
       }
       window.dispatchEvent(new CustomEvent("courseFeedbackUpdated", { detail: { courseId } }));
       if (onDeleteSuccess) onDeleteSuccess();
@@ -581,70 +581,65 @@ useEffect(() => {
               Log in and enrol to share your rating and review.
             </div>
           )}
-{/* ── Reviews list ── */}
-        {loading ? (
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-20 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : reviews.length === 0 ? (
-          <div className="text-center py-10">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
-              <MessageSquare className="w-6 h-6 text-slate-400" />
+          {/* ── Reviews list ── */}
+          {loading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-20 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"
+                />
+              ))}
             </div>
-            <p className="text-sm text-slate-400">
-              No reviews yet. Be the first to share your thoughts!
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {reviews.map((review) => (
-              <ReviewCard
-                key={review.id}
-                review={review}
-                isOwn={!!(
-                    user &&
-                    myFeedback &&
-                    Number(review.id) === Number(myFeedback.id)
-              )}
-                onEdit={openEdit}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        )}
+          ) : reviews.length === 0 ? (
+            <div className="text-center py-10">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                <MessageSquare className="w-6 h-6 text-slate-400" />
+              </div>
+              <p className="text-sm text-slate-400">
+                No reviews yet. Be the first to share your thoughts!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reviews.map((review) => (
+                <ReviewCard
+                  key={review.id}
+                  review={review}
+                  isOwn={!!(user && myFeedback && Number(review.id) === Number(myFeedback.id))}
+                  onEdit={openEdit}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </div>
+          )}
 
-        {/* Pagination controls */}
-        {!loading && pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => setCurrentPage((page) => page - 1)}
-              disabled={!pagination.hasPreviousPage}
-              className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Previous
-            </button>
+          {/* Pagination controls */}
+          {!loading && pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => page - 1)}
+                disabled={!pagination.hasPreviousPage}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Previous
+              </button>
 
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              Page {pagination.currentPage} of {pagination.totalPages}
-            </span>
+              <span className="text-sm text-slate-500 dark:text-slate-400">
+                Page {pagination.currentPage} of {pagination.totalPages}
+              </span>
 
-            <button
-              type="button"
-              onClick={() => setCurrentPage((page) => page + 1)}
-              disabled={!pagination.hasNextPage}
-              className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Next
-            </button>
-          </div>
-        )}
-
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => page + 1)}
+                disabled={!pagination.hasNextPage}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

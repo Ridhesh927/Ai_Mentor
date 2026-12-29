@@ -41,7 +41,7 @@ for (const check of checks) {
   const result = spawnSync(check.cmd, check.args, {
     cwd: rootDir,
     stdio: "inherit",
-    shell: isWin,
+    shell: isWin && check.cmd === npmCmd,
   });
 
   if (result.status !== 0) {
