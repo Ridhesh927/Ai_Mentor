@@ -41,7 +41,7 @@ for (const check of checks) {
   const result = spawnSync(check.cmd, check.args, {
     cwd: rootDir,
     stdio: "inherit",
-    shell: isWin && check.cmd === npmCmd,
+    shell: isWin && check.name !== "Check ai_service (pytest)",
   });
 
   if (result.status !== 0) {
