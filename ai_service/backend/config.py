@@ -48,9 +48,7 @@ def get_model_config(name: str, default: str) -> str:
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = get_model_config("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_CHAT_MODEL = get_model_config("GEMINI_CHAT_MODEL", GEMINI_MODEL)
-GEMINI_EXPLAIN_MODEL = get_model_config(
-    "GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash"
-)
+GEMINI_EXPLAIN_MODEL = get_model_config("GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash")
 
 # Internal authentication for backend requests
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY")

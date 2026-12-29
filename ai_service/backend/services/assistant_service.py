@@ -153,12 +153,8 @@ def clean_grounded_reply(reply):
 
 
 def generate_assistant_response(data):
-    gemini_configured = bool(
-        GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key"
-    )
-    groq_configured = bool(
-        GROQ_ENABLED and GROQ_API_KEY and GROQ_API_KEY != "your_groq_api_key"
-    )
+    gemini_configured = bool(GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key")
+    groq_configured = bool(GROQ_ENABLED and GROQ_API_KEY and GROQ_API_KEY != "your_groq_api_key")
     if not gemini_configured and not groq_configured:
         return {
             "reply": None,
@@ -200,10 +196,7 @@ def generate_assistant_response(data):
                     "BLOCKLIST",
                     "PROHIBITED_CONTENT",
                 }
-                if any(
-                    str(reason).split(".")[-1] in blocked_reasons
-                    for reason in finish_reasons
-                ):
+                if any(str(reason).split(".")[-1] in blocked_reasons for reason in finish_reasons):
                     return {
                         "reply": None,
                         "route": None,
@@ -243,9 +236,7 @@ def generate_assistant_response(data):
             }
         except Exception as error:
             last_category = (
-                "malformed_response"
-                if isinstance(error, ValueError)
-                else classify_error(error)
+                "malformed_response" if isinstance(error, ValueError) else classify_error(error)
             )
             log_event(
                 "WARN",

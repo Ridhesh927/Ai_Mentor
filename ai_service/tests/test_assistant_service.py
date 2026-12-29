@@ -66,11 +66,13 @@ def test_assistant_sends_structured_history_and_context():
 
 def test_assistant_uses_configured_chat_model():
     response = SimpleNamespace(text="Python loops repeat instructions.", candidates=[])
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service, "GEMINI_CHAT_MODEL", "custom-chat-model"
-    ), patch.object(
-        assistant_service, "generate_gemini_chat_content", return_value=response
-    ) as mock_gemini:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GEMINI_CHAT_MODEL", "custom-chat-model"),
+        patch.object(
+            assistant_service, "generate_gemini_chat_content", return_value=response
+        ) as mock_gemini,
+    ):
         assistant_service.generate_assistant_response(create_request())
 
     assert mock_gemini.call_args.kwargs["model"] == "custom-chat-model"
@@ -80,48 +82,48 @@ def test_assistant_falls_back_to_groq_after_gemini_failure():
     groq_response = SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content="Fallback answer."))]
     )
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service, "GROQ_ENABLED", True
-    ), patch.object(
-        assistant_service, "GROQ_API_KEY", "test-groq-key"
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        side_effect=RuntimeError("private provider error"),
-    ) as mock_gemini, patch.object(
-        assistant_service,
-        "generate_groq_chat_content",
-        return_value=groq_response,
-    ) as mock_groq:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GROQ_ENABLED", True),
+        patch.object(assistant_service, "GROQ_API_KEY", "test-groq-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            side_effect=RuntimeError("private provider error"),
+        ) as mock_gemini,
+        patch.object(
+            assistant_service,
+            "generate_groq_chat_content",
+            return_value=groq_response,
+        ) as mock_groq,
+    ):
         result = assistant_service.generate_assistant_response(create_request())
 
     assert result["reply"] == "Fallback answer."
     assert result["error"] is None
     assert mock_groq.call_args.kwargs["model"] == assistant_service.GROQ_MODEL
-    assert 0 < mock_gemini.call_args.kwargs["timeout"] <= (
-        assistant_service.CHAT_TIMEOUT_MS / 1000
-    )
-    assert 0 < mock_groq.call_args.kwargs["timeout"] <= (
-        assistant_service.CHAT_TIMEOUT_MS / 1000
-    )
+    assert 0 < mock_gemini.call_args.kwargs["timeout"] <= (assistant_service.CHAT_TIMEOUT_MS / 1000)
+    assert 0 < mock_groq.call_args.kwargs["timeout"] <= (assistant_service.CHAT_TIMEOUT_MS / 1000)
     assert mock_groq.call_args.kwargs["contents"][-1]["parts"][0]["text"] == (
         "Explain Python loops"
     )
 
 
 def test_assistant_returns_safe_error_when_both_providers_fail(caplog):
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service, "GROQ_ENABLED", True
-    ), patch.object(
-        assistant_service, "GROQ_API_KEY", "test-groq-key"
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        side_effect=RuntimeError("private Gemini detail"),
-    ), patch.object(
-        assistant_service,
-        "generate_groq_chat_content",
-        side_effect=RuntimeError("private Groq detail"),
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GROQ_ENABLED", True),
+        patch.object(assistant_service, "GROQ_API_KEY", "test-groq-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            side_effect=RuntimeError("private Gemini detail"),
+        ),
+        patch.object(
+            assistant_service,
+            "generate_groq_chat_content",
+            side_effect=RuntimeError("private Groq detail"),
+        ),
     ):
         result = assistant_service.generate_assistant_response(create_request())
 

@@ -128,12 +128,8 @@ class ReplyDeltas:
 
 
 def assistant_events(data):
-    gemini_configured = bool(
-        GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key"
-    )
-    groq_configured = bool(
-        GROQ_ENABLED and GROQ_API_KEY and GROQ_API_KEY != "your_groq_api_key"
-    )
+    gemini_configured = bool(GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key")
+    groq_configured = bool(GROQ_ENABLED and GROQ_API_KEY and GROQ_API_KEY != "your_groq_api_key")
     if not gemini_configured and not groq_configured:
         yield event("error", {"category": "config"})
         return
@@ -162,8 +158,7 @@ def assistant_events(data):
                     for candidate in (getattr(chunk, "candidates", None) or [])
                 ]
                 if any(
-                    reason
-                    in {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT"}
+                    reason in {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT"}
                     for reason in reasons
                 ):
                     yield event("error", {"category": "moderated"})
@@ -210,9 +205,7 @@ def assistant_events(data):
             return
         except Exception as error:
             category = (
-                "malformed_response"
-                if isinstance(error, ValueError)
-                else classify_error(error)
+                "malformed_response" if isinstance(error, ValueError) else classify_error(error)
             )
             log_event(
                 "WARN",
@@ -274,11 +267,7 @@ def assistant_events(data):
             },
         )
     except Exception as error:
-        category = (
-            "malformed_response"
-            if isinstance(error, ValueError)
-            else classify_error(error)
-        )
+        category = "malformed_response" if isinstance(error, ValueError) else classify_error(error)
         log_event(
             "WARN",
             "Assistant provider request failed",
