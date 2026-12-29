@@ -7,8 +7,9 @@ from backend.schemas.lessons import SyllabusResponse
 from backend.services.assistant_service import (
     MESSAGES,
     OUT_OF_SCOPE_MARKER,
+    NOT_IN_LESSON_MARKER,
     classify_error,
-    clean_reply,
+    clean_grounded_reply,
     prepare_assistant_prompt,
 )
 from backend.services.providers.base import extract_json, serialize_user_data, syllabus_prompt
@@ -48,11 +49,12 @@ class ReplyDeltas:
         "LANGUAGE:",
     )
 
-    def __init__(self):
+    def __init__(self, lesson_grounded=False):
         self.pending = ""
         self.line_open = False
         self.hidden = False
         self.first = True
+        self.lesson_grounded = lesson_grounded
 
     def feed(self, text):
         output = []
@@ -69,6 +71,13 @@ class ReplyDeltas:
                 continue
             self.pending += char
             candidate = self.pending.lstrip().upper()
+            if self.first and self.lesson_grounded:
+                if NOT_IN_LESSON_MARKER.startswith(candidate):
+                    continue
+                if candidate.startswith(NOT_IN_LESSON_MARKER):
+                    self.pending = ""
+                    self.first = False
+                    continue
             if self.first and OUT_OF_SCOPE_MARKER.startswith(candidate):
                 continue
             if self.first and candidate.startswith(OUT_OF_SCOPE_MARKER):
@@ -90,6 +99,12 @@ class ReplyDeltas:
     def finish(self):
         if self.first and OUT_OF_SCOPE_MARKER.startswith(self.pending.lstrip().upper()):
             return ""
+        if (
+            self.first
+            and self.lesson_grounded
+            and NOT_IN_LESSON_MARKER.startswith(self.pending.lstrip().upper())
+        ):
+            return ""
         return self.pending
 
 
@@ -99,7 +114,7 @@ def assistant_events(data):
         return
     instruction, contents = prepare_assistant_prompt(data)
     instruction += "\nPut any ROUTE directive on its own final line."
-    deltas = ReplyDeltas()
+    deltas = ReplyDeltas(data.lessonContext is not None)
     parts = []
     try:
         for chunk in gemini_stream(instruction, contents):
@@ -121,14 +136,22 @@ def assistant_events(data):
         if raw.lstrip().startswith(OUT_OF_SCOPE_MARKER):
             yield event("done", {"reply": MESSAGES["out_of_scope"], "route": None, "refused": True})
             return
-        reply, route = clean_reply(raw)
+        reply, route, not_in_lesson = clean_grounded_reply(raw)
         if not reply:
             yield event("error", {"category": "malformed_response"})
             return
         tail = deltas.finish()
         if tail:
             yield event("delta", {"text": tail})
-        yield event("done", {"reply": reply, "route": route, "refused": False})
+        yield event(
+            "done",
+            {
+                "reply": reply,
+                "route": route,
+                "refused": False,
+                **({"notInLesson": True} if not_in_lesson else {}),
+            },
+        )
     except Exception as error:
         yield event("error", {"category": classify_error(error)})
 

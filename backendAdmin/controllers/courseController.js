@@ -77,15 +77,44 @@ export const getAllCourses = async (req, res) => {
  */
 export const createCourse = async (req, res) => {
   try {
-    const { title, category, priceValue, currency } = req.body;
-    if (!title) return res.status(400).json({ success: false, message: "Title is required" });
+    const { title, priceValue, currency } = req.body ?? {};
+    const category = req.body?.category;
+
+    if (!title) {
+      return res.status(400).json({ success: false, message: "Title is required" });
+    }
+
+    if (typeof category !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Category must be a valid string",
+      });
+    }
+
+    const trimmedCategory = category.trim();
+
+    if (!trimmedCategory) {
+      return res.status(400).json({
+        success: false,
+        message: "Category is required",
+      });
+    }
+
+    if (trimmedCategory.length > 255) {
+      return res.status(400).json({
+        success: false,
+        message: "Category cannot exceed 255 characters",
+      });
+    }
+
     const course = await Course.create({
       title,
-      category,
+      category: trimmedCategory,
       priceValue: parseFloat(priceValue) || 0,
       currency: currency || "INR",
       status: "published",
     });
+
     res.status(201).json({ success: true, data: course });
   } catch (error) {
     return sendServerError(req, res, error, "courseController.createCourse");

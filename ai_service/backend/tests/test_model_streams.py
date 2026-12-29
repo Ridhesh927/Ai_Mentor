@@ -1,6 +1,6 @@
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from backend.schemas.assistant import AssistantRequest
 from backend.schemas.lessons import SyllabusRequest
@@ -91,6 +91,7 @@ def test_syllabus_endpoint_negotiates_json_and_sse():
     with (
         TestClient(app) as client,
         patch.object(syllabus.provider_manager, "generate_syllabus", return_value={"modules": []}),
+        patch.object(syllabus, "enforce_rate_limit", new=AsyncMock(return_value=None)),
         patch.object(syllabus, "syllabus_events", return_value=iter(["event: done\ndata: {}\n\n"])),
     ):
         payload = {"course_title": "Biology"}

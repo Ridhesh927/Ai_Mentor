@@ -11,6 +11,7 @@ import time
 from typing import Any
 from cachetools import TTLCache
 
+from backend import config
 from backend.schemas.lessons import LessonRequest
 
 # Shared state
@@ -62,10 +63,19 @@ job_status: JobStatusCache = JobStatusCache(maxsize=1000, ttl=3600)
 generation_cache: TTLCache = TTLCache(maxsize=1000, ttl=3600)
 
 
-def compute_cache_key(data: LessonRequest) -> str:
-    """Compute a canonical SHA-256 hash for identical lesson generation parameters."""
+def compute_cache_key(data: LessonRequest, revision: str | None = None) -> str:
+    """Compute a canonical SHA-256 hash for identical lesson generation parameters.
+
+    Includes ``generation_revision`` (defaults to ``config.LESSON_CACHE_REVISION``,
+    which defaults to ``"1"``). Bump the revision whenever lesson prompts, models,
+    or generation settings change so previously cached entries become misses.
+    Avoid timestamps or per-request randomness.
+    """
+    raw_revision = config.LESSON_CACHE_REVISION if revision is None else revision
+    cache_revision = str(raw_revision).strip() or config.DEFAULT_LESSON_CACHE_REVISION
     cache_data = json.dumps(
         {
+            "generation_revision": cache_revision,
             "course": data.course,
             "topic": data.topic,
             "celebrity": data.celebrity,

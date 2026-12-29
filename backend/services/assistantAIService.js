@@ -15,6 +15,7 @@ export const askAssistantAI = async ({
   requestId,
   courseId,
   userId,
+  lessonContext,
   stream = false,
   signal,
 }) => {
@@ -50,6 +51,7 @@ export const askAssistantAI = async ({
         message: safeMessage,
         history,
         context: safeContext,
+        ...(lessonContext !== undefined ? { lessonContext } : {}),
         ...(courseId !== undefined ? { courseId } : {}),
         ...(userId !== undefined ? { userId } : {}),
       }),
@@ -123,6 +125,7 @@ export const askAssistantAI = async ({
       text: data.reply,
       route: safeRoute,
       refused: data.refused === true,
+      notInLesson: data.notInLesson === true,
     };
   } catch (error) {
     const category =

@@ -1,10 +1,21 @@
-from fastapi import APIRouter
-from backend.schemas.lessons import ExplainCodeRequest
+from fastapi import APIRouter, Depends, Request
+from backend.schemas.lessons import ExplainCodeRequest, ExplainCodeResponse
 from backend.services.providers import manager as provider_manager
+
+from backend.services.rate_limiter import enforce_rate_limit
+
+
+async def enforce_interactive_rate_limit(request: Request):
+    await enforce_rate_limit(request, category="interactive")
+
 
 router = APIRouter()
 
 
-@router.post("/explain-code")
-def explain_code(data: ExplainCodeRequest):
+@router.post(
+    "/explain-code",
+    response_model=ExplainCodeResponse,
+    dependencies=[Depends(enforce_interactive_rate_limit)],
+)
+def explain_code(data: ExplainCodeRequest) -> ExplainCodeResponse:
     return provider_manager.explain_code(data)

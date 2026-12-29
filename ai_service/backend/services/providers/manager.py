@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from typing import Any
 
 from fastapi import HTTPException
@@ -10,6 +9,7 @@ from groq import APITimeoutError
 
 from backend.schemas.lessons import (
     ExplainCodeRequest,
+    ExplainCodeResponse,
     Flashcard,
     FlashcardRequest,
     LessonRequest,
@@ -33,8 +33,6 @@ from backend.services.providers.validation import (
     validate_lesson_script,
 )
 from backend.utils.logging_utils import log_event, short_error
-
-logger = logging.getLogger(__name__)
 
 gemini_provider = GeminiProvider()
 groq_provider = GroqProvider()
@@ -138,6 +136,10 @@ def generate_quiz(data: QuizRequest) -> QuizResponse:
     )
 
 
+def normalize_question(question: str) -> str:
+    return " ".join(question.split()).casefold()
+
+
 def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
     """Generate study flashcards with Gemini and Groq fallback across up to 2 attempts."""
     system_instruction = f"""
@@ -165,9 +167,11 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 )
                 text = response.text.strip()
             except Exception as gemini_error:
-                logger.warning(
-                    "Gemini flashcard generation failed: %s",
-                    gemini_error,
+                log_event(
+                    "WARN",
+                    "Gemini flashcard generation failed",
+                    attempt=attempt + 1,
+                    error=short_error(gemini_error),
                 )
                 if not get_groq_client():
                     raise
@@ -189,7 +193,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 raise ValueError(f"Expected exactly {data.count} flashcards.")
 
             cards = [Flashcard.model_validate(card) for card in flashcard_data]
-            if len({card.front.strip().casefold() for card in cards}) != data.count:
+            if len({normalize_question(card.front) for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
 
             return [
@@ -197,10 +201,11 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 for index, card in enumerate(cards, start=1)
             ]
         except Exception as error:
-            logger.warning(
-                "Flashcard generation attempt %s failed: %s",
-                attempt + 1,
-                error,
+            log_event(
+                "WARN",
+                "Flashcard generation attempt failed",
+                attempt=attempt + 1,
+                error=short_error(error),
             )
 
     raise HTTPException(
@@ -306,17 +311,25 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
     )
 
 
-def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
+def explain_code(data: ExplainCodeRequest) -> ExplainCodeResponse:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""
     try:
-        return gemini_provider.explain_code(data)
+        return ExplainCodeResponse.model_validate(gemini_provider.explain_code(data))
     except Exception as gemini_error:
-        print(f"Gemini failed: {gemini_error}. Trying Groq...")
+        log_event(
+            "WARN",
+            "Gemini code analysis failed",
+            error=short_error(gemini_error),
+        )
         try:
-            return groq_provider.explain_code(data)
+            return ExplainCodeResponse.model_validate(groq_provider.explain_code(data))
         except Exception as groq_error:
-            print(f"Groq failed: {groq_error}")
+            log_event(
+                "ERROR",
+                "Groq code analysis failed",
+                error=short_error(groq_error),
+            )
             raise HTTPException(
                 status_code=502,
                 detail="Both AI providers failed to analyze the code.",
-            ) from groq_error
+            ) from None
