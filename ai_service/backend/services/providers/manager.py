@@ -10,6 +10,7 @@ from groq import APITimeoutError
 
 from backend.schemas.lessons import (
     ExplainCodeRequest,
+    ExplainCodeResponse,
     Flashcard,
     FlashcardRequest,
     LessonRequest,
@@ -138,6 +139,10 @@ def generate_quiz(data: QuizRequest) -> QuizResponse:
     )
 
 
+def normalize_question(question: str) -> str:
+    return " ".join(question.split()).casefold()
+
+
 def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
     """Generate study flashcards with Gemini and Groq fallback across up to 2 attempts."""
     system_instruction = f"""
@@ -189,7 +194,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
                 raise ValueError(f"Expected exactly {data.count} flashcards.")
 
             cards = [Flashcard.model_validate(card) for card in flashcard_data]
-            if len({card.front.strip().casefold() for card in cards}) != data.count:
+            if len({normalize_question(card.front) for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
 
             return [
@@ -306,14 +311,14 @@ def generate_summary(data: SummaryRequest) -> SummaryResponse:
     )
 
 
-def explain_code(data: ExplainCodeRequest) -> dict[str, Any]:
+def explain_code(data: ExplainCodeRequest) -> ExplainCodeResponse:
     """Explain, debug, or optimize code using Gemini with Groq fallback."""
     try:
-        return gemini_provider.explain_code(data)
+        return ExplainCodeResponse.model_validate(gemini_provider.explain_code(data))
     except Exception as gemini_error:
         print(f"Gemini failed: {gemini_error}. Trying Groq...")
         try:
-            return groq_provider.explain_code(data)
+            return ExplainCodeResponse.model_validate(groq_provider.explain_code(data))
         except Exception as groq_error:
             print(f"Groq failed: {groq_error}")
             raise HTTPException(

@@ -84,3 +84,5 @@ update.md
 # Local Windows launcher scripts
 *.bat
 setup.md
+
+ai_service/.venv311/
