@@ -71,6 +71,9 @@ if not math.isfinite(JOB_SHUTDOWN_GRACE_PERIOD_SECONDS) or JOB_SHUTDOWN_GRACE_PE
 
 # Maximum concurrent lesson-generation jobs
 MAX_ACTIVE_LESSON_JOBS = int(os.getenv("MAX_ACTIVE_LESSON_JOBS", "2") or "2")
+MAX_CONCURRENT_AI_CALLS = int(os.getenv("MAX_CONCURRENT_AI_CALLS", "4") or "4")
+if MAX_CONCURRENT_AI_CALLS < 1:
+    raise ValueError("MAX_CONCURRENT_AI_CALLS must be positive")
 
 # Distributed AI request rate limits (shared across AI service instances).
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
