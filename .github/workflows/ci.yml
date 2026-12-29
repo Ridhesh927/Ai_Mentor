@@ -327,6 +327,12 @@ jobs:
           printf 'TEST_DATABASE_URL=postgresql://%s:%s@localhost:5432/%s\n' \
             "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$POSTGRES_DB" >> "$GITHUB_ENV"
 
+          PGPASSWORD="$POSTGRES_PASSWORD" psql \
+            -h localhost \
+            -U "$POSTGRES_USER" \
+            -d "$POSTGRES_DB" \
+            -c "CREATE EXTENSION IF NOT EXISTS vector;"
+
       - name: Syntax check
         # Imports are not executed here, only compiled, so no API keys are needed.
         run: python -m compileall -q ai_service/backend ai_service/tests
