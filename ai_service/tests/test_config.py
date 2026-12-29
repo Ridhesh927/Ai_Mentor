@@ -231,6 +231,7 @@ def test_rag_accepts_configured_service_key(monkeypatch):
 
     assert config.validate_config() is None
 
+
 def test_rate_limit_config_defaults(monkeypatch):
     monkeypatch.setenv("AI_RATE_LIMIT_WINDOW_SECONDS", "60")
     monkeypatch.setenv("AI_INTERACTIVE_RATE_LIMIT", "30")
@@ -264,9 +265,7 @@ def test_rate_limit_config_accepts_custom_values(monkeypatch):
     ],
 )
 @pytest.mark.parametrize("value", ["0", "-1"])
-def test_rate_limit_config_rejects_non_positive_values(
-    monkeypatch, setting, value
-):
+def test_rate_limit_config_rejects_non_positive_values(monkeypatch, setting, value):
     monkeypatch.setenv(setting, value)
 
     with pytest.raises(ValueError, match=setting):

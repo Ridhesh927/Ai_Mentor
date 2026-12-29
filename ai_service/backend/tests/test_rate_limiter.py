@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -12,20 +12,22 @@ from backend.services import rate_limiter
 
 
 def make_request(state=None):
-    return Request({
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": "GET",
-        "scheme": "http",
-        "path": "/",
-        "raw_path": b"/",
-        "query_string": b"",
-        "headers": [],
-        "client": ("testclient", 123),
-        "server": ("testserver", 80),
-        "state": state or {},
-    })
+    return Request(
+        {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/",
+            "raw_path": b"/",
+            "query_string": b"",
+            "headers": [],
+            "client": ("testclient", 123),
+            "server": ("testserver", 80),
+            "state": state or {},
+        }
+    )
 
 
 class FakeRedis:
@@ -123,20 +125,20 @@ async def test_lesson_category_returns_429_over_its_limit(monkeypatch):
 
 
 def test_client_id_is_used_as_principal():
-    request = make_request({
-        "oauth_claims": {
-            "client_id": "trusted-client",
-            "azp": "another-client",
+    request = make_request(
+        {
+            "oauth_claims": {
+                "client_id": "trusted-client",
+                "azp": "another-client",
+            }
         }
-    })
+    )
 
     assert rate_limiter.get_rate_limit_principal(request) == "trusted-client"
 
 
 def test_azp_is_used_when_client_id_is_missing():
-    request = make_request({
-        "oauth_claims": {"azp": "trusted-azp"}
-    })
+    request = make_request({"oauth_claims": {"azp": "trusted-azp"}})
 
     assert rate_limiter.get_rate_limit_principal(request) == "trusted-azp"
 

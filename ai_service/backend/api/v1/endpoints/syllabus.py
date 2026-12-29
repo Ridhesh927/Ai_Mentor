@@ -7,14 +7,17 @@ from backend.services.streaming import SSE_HEADERS
 
 from backend.services.rate_limiter import enforce_rate_limit
 
+
 async def enforce_interactive_rate_limit(request: Request):
     await enforce_rate_limit(request, category="interactive")
+
 
 router = APIRouter()
 
 
 @router.post(
-    "/generate-syllabus", response_model=SyllabusResponse,
+    "/generate-syllabus",
+    response_model=SyllabusResponse,
     dependencies=[Depends(enforce_interactive_rate_limit)],
 )
 def generate_syllabus(data: SyllabusRequest, request: Request = None):

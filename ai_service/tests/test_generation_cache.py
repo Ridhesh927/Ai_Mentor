@@ -81,9 +81,7 @@ def make_request(**overrides):
 
 
 def generate(req):
-    return asyncio.run(
-        api.generate_lesson(req, BackgroundTasks(), request=None)
-    )
+    return asyncio.run(api.generate_lesson(req, BackgroundTasks(), request=None))
 
 
 def test_identical_requests_reuse_cached_job():
