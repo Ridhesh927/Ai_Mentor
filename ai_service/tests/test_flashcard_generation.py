@@ -27,9 +27,7 @@ def test_normalize_question_collapses_whitespace_and_case():
 
 
 def test_normalize_question_preserves_punctuation():
-    assert manager.normalize_question("What is DNA?") != manager.normalize_question(
-        "What is DNA!"
-    )
+    assert manager.normalize_question("What is DNA?") != manager.normalize_question("What is DNA!")
 
 
 def test_duplicate_flashcards_trigger_retry_and_preserve_count():
@@ -64,9 +62,7 @@ def test_duplicate_flashcards_trigger_retry_and_preserve_count():
         ) as gemini,
         patch.object(manager, "generate_groq_content") as groq,
     ):
-        result = manager.generate_flashcards(
-            FlashcardRequest(transcript="Biology lesson", count=5)
-        )
+        result = manager.generate_flashcards(FlashcardRequest(transcript="Biology lesson", count=5))
 
     assert len(result) == 5
     assert gemini.call_count == 2
@@ -96,9 +92,7 @@ def test_repeated_duplicate_flashcards_return_http_503():
         patch.object(manager, "generate_groq_content") as groq,
         pytest.raises(HTTPException) as exc_info,
     ):
-        manager.generate_flashcards(
-            FlashcardRequest(transcript="Biology lesson", count=5)
-        )
+        manager.generate_flashcards(FlashcardRequest(transcript="Biology lesson", count=5))
 
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail == "Failed to generate flashcards"
