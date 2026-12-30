@@ -5,6 +5,13 @@ import { auth } from "../firebase.js";
 import API_BASE_URL, { apiFetch, SESSION_EXPIRED_EVENT } from "../lib/api";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import {
+  LANGUAGE_SYNC_EVENT,
+  applyDocumentLocale,
+  persistStoredLocale,
+  readStoredLocale,
+  resolvePreferredLocale,
+} from "../i18n/locales/supportedLocales.js";
 
 const normalizeAvatarUrl = (avatarUrl) => {
   if (!avatarUrl || typeof avatarUrl !== "string") return null;
@@ -74,6 +81,28 @@ export const AuthProvider = ({ children }) => {
     });
   }, []);
 
+  const syncPreferredLanguage = useCallback((userData) => {
+    const serverLocale = userData?.settings?.appearance?.language;
+    const storedLocale = readStoredLocale();
+    if (!serverLocale && !storedLocale) return null;
+
+    const targetLocale = resolvePreferredLocale({
+      serverLocale,
+      storedLocale,
+    });
+    applyDocumentLocale(targetLocale);
+    persistStoredLocale(targetLocale);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent(LANGUAGE_SYNC_EVENT, { detail: { locale: targetLocale } }),
+      );
+    }
+    return targetLocale;
+  }, []);
+
+  useEffect(() => {
+    syncPreferredLanguage(user);
+  }, [user, syncPreferredLanguage]);
   useEffect(() => {
     const expireSession = () => {
       clearClientSession();

@@ -334,4 +334,25 @@ export const downloadAccountDataExport = async (downloadUrl) => {
   return { blob, filename };
 };
 
+export const getUserSettings = async () => {
+  const response = await apiFetch("/api/users/settings", { method: "GET" });
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw toApiError(response, payload, "Failed to load user settings.");
+  }
+  return payload;
+};
+
+export const updateUserSettings = async (settingsPayload) => {
+  const response = await apiFetch("/api/users/settings", {
+    method: "PUT",
+    body: JSON.stringify(settingsPayload),
+  });
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw toApiError(response, payload, "Failed to update settings. Please try again.");
+  }
+  return payload;
+};
+
 export default API_BASE_URL;
