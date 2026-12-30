@@ -5,6 +5,7 @@ import {
   getCourseLearningData,
   getStatsCards,
   getMyCourses,
+  getEnrollmentHistory,
   addCourse,
   deleteCourse,
   updateLessonVideo,
@@ -42,6 +43,7 @@ router.route("/").get(validate({ query: getCoursesQuerySchema }), getCourses);
 
 // PROTECTED (KEEP BEFORE :id)
 router.route("/my-courses").get(protect, validate({ query: getCoursesQuerySchema }), getMyCourses);
+router.route("/enrollment-history").get(protect, getEnrollmentHistory);
 router.route("/stats/cards").get(protect, getStatsCards);
 router.route("/recommendations").get(protect, getRecommendedCourses);
 

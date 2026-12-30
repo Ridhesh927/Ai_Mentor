@@ -138,6 +138,14 @@ export function fetchMyCourseCatalog(params = {}, options = {}) {
   return fetchCatalogEndpoint("/api/courses/my-courses", params, options);
 }
 
+export function fetchEnrollmentHistory(params = {}, options = {}) {
+  const query = new URLSearchParams(params).toString();
+  const endpoint = query
+    ? `/api/courses/enrollment-history?${query}`
+    : "/api/courses/enrollment-history";
+
+  return apiFetch(endpoint, options);
+}
 export async function fetchCourseLessons(courseId, options = {}) {
   return apiFetch(`/api/courses/${courseId}/learning`, options);
 }

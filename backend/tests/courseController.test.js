@@ -5,6 +5,7 @@ process.env.NODE_ENV = "test";
 
 const associations = await import("../models/modelAssociations.js");
 const { Course, Module, Lesson, LessonContent, CourseWishlist } = associations;
+const Payment = (await import("../models/Payment.js")).default;
 const { sequelize } = await import("../config/db.js");
 const { addLessonsSchema, updateLessonVideoSchema, getCoursesQuerySchema } =
   await import("../schemas/courseSchema.js");
@@ -25,6 +26,7 @@ const {
   getRecommendedCourses,
   addCourseToWishlist,
   removeCourseFromWishlist,
+  getEnrollmentHistory,
   getWishlist,
 } = await import("../controllers/courseController.js");
 
@@ -48,6 +50,7 @@ const originals = {
   wishlistFindOne: CourseWishlist.findOne,
   wishlistDestroy: CourseWishlist.destroy,
   wishlistFindAndCountAll: CourseWishlist.findAndCountAll,
+  paymentFindAll: Payment.findAll,
 };
 
 const response = () => {
@@ -94,17 +97,25 @@ beforeEach(() => {
   Course.count = async () => 0;
   Course.create = async (data) => ({ id: 1, ...data });
   Course.destroy = async () => 0;
-  CourseWishlist.findOrCreate = async () => [{ id: 1, userId: "user-1", courseId: 1 }, true];
+
+  CourseWishlist.findOrCreate = async () => [
+    { id: 1, userId: "user-1", courseId: 1 },
+    true,
+  ];
   CourseWishlist.findOne = async () => null;
   CourseWishlist.destroy = async () => 1;
   CourseWishlist.findAndCountAll = async () => ({
     rows: [],
     count: 0,
   });
+
+  Payment.findAll = async () => [];
+
   Module.findAll = async () => [];
   Module.findOne = async () => ({ id: 10, courseId: 1 });
   Module.max = async () => 0;
   Module.create = async (data) => ({ id: 1, ...data });
+
   Lesson.findByPk = async () => null;
   Lesson.findAll = async () => [];
   Lesson.max = async () => 0;
@@ -131,6 +142,7 @@ after(() => {
   CourseWishlist.destroy = originals.wishlistDestroy;
   CourseWishlist.findAndCountAll = originals.wishlistFindAndCountAll;
   sequelize.transaction = originals.transaction;
+  Payment.findAll = originals.paymentFindAll;
 });
 
 test("getCourses sanitizes pagination and returns only formatted published courses", async () => {
@@ -203,6 +215,136 @@ test("getMyCourses returns empty without purchases and queries only owned publis
   assert.equal(query.include[0].as, "modules");
   assert.equal(query.include[0].include[0].as, "lessons");
   assert.equal("priceValue" in outcome.state.body[0], false);
+});
+
+test("getEnrollmentHistory scopes payments to the authenticated learner and maps payment states", async () => {
+  let paymentQuery;
+
+  Payment.findAll = async (options) => {
+    paymentQuery = options;
+    return [
+      {
+        id: "payment-1",
+        courseId: 1,
+        status: "success",
+        amount: 49900,
+        currency: "INR",
+        gateway: "razorpay",
+        createdAt: new Date("2026-12-20"),
+        updatedAt: new Date("2026-12-20"),
+      },
+      {
+        id: "payment-2",
+        courseId: 2,
+        status: "processing",
+        amount: 29900,
+        currency: "INR",
+        gateway: "stripe",
+        createdAt: new Date("2026-12-21"),
+        updatedAt: new Date("2026-12-21"),
+      },
+      {
+        id: "payment-3",
+        courseId: 3,
+        status: "failed",
+        amount: 19900,
+        currency: "INR",
+        gateway: "razorpay",
+        createdAt: new Date("2026-12-22"),
+        updatedAt: new Date("2026-12-22"),
+      },
+    ];
+  };
+
+  Course.findAll = async () => [
+    course({ id: 1, title: "Active Course" }),
+    course({ id: 2, title: "Pending Course" }),
+    course({ id: 3, title: "Failed Course" }),
+  ];
+
+  const { state, res } = response();
+
+  await getEnrollmentHistory(
+    {
+      user: {
+        id: "user-1",
+        purchasedCourses: [
+          { courseId: 1, purchaseDate: new Date("2026-12-20") },
+        ],
+      },
+      query: {},
+    },
+    res,
+  );
+
+  assert.deepEqual(paymentQuery.where, { userId: "user-1" });
+  assert.deepEqual(paymentQuery.order, [["createdAt", "DESC"]]);
+  assert.equal(state.statusCode, 200);
+
+  assert.deepEqual(
+    state.body.items.map((item) => ({
+      courseId: item.courseId,
+      status: item.status,
+    })),
+    [
+      { courseId: 3, status: "failed" },
+      { courseId: 2, status: "pending" },
+      { courseId: 1, status: "active" },
+    ],
+  );
+
+  assert.equal(state.body.items[0].paymentStatus, "failed");
+  assert.equal(state.body.items[1].paymentStatus, "processing");
+  assert.equal(state.body.items[2].paymentStatus, "success");
+});
+
+test("getEnrollmentHistory filters and paginates results and includes free enrollments", async () => {
+  Payment.findAll = async () => [
+    {
+      id: "payment-1",
+      courseId: 1,
+      status: "initiated",
+      amount: 49900,
+      currency: "INR",
+      createdAt: new Date("2026-12-20"),
+    },
+  ];
+
+  Course.findAll = async () => [
+    course({ id: 1, title: "Paid Course" }),
+    course({ id: 2, title: "Free Course", priceValue: 0 }),
+  ];
+
+  const { state, res } = response();
+
+  await getEnrollmentHistory(
+    {
+      user: {
+        id: "user-1",
+        purchasedCourses: [
+          {
+            courseId: 2,
+            courseTitle: "Free Course",
+            purchaseDate: new Date("2026-12-21"),
+          },
+        ],
+      },
+      query: { status: "active", page: "1", limit: "1" },
+    },
+    res,
+  );
+
+  assert.equal(state.statusCode, 200);
+  assert.equal(state.body.items.length, 1);
+  assert.equal(state.body.items[0].courseId, 2);
+  assert.equal(state.body.items[0].status, "active");
+  assert.equal(state.body.items[0].amount, 0);
+  assert.deepEqual(state.body.pagination, {
+    page: 1,
+    limit: 1,
+    total: 1,
+    totalPages: 1,
+  });
 });
 
 test("learning data blocks missing, disabled, deleted, and unowned paid courses", async () => {
