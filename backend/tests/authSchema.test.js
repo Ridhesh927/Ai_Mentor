@@ -20,6 +20,18 @@ test("registerSchema accepts a complete valid registration", () => {
   assert.equal(registerSchema.safeParse(validRegistration).success, true);
 });
 
+test("registerSchema accepts registration without a combined name", () => {
+  const registration = { ...validRegistration };
+  delete registration.name;
+  assert.equal(registerSchema.safeParse(registration).success, true);
+});
+
+test("registerSchema rejects a supplied blank combined name", () => {
+  const result = registerSchema.safeParse({ ...validRegistration, name: "   " });
+  assert.equal(result.success, false);
+  assert.equal(result.error.issues.some((issue) => issue.path[0] === "name"), true);
+});
+
 test("registerSchema rejects invalid names, email, and weak passwords", () => {
   const result = registerSchema.safeParse({
     firstName: "",

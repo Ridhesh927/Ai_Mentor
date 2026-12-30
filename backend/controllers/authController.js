@@ -102,7 +102,7 @@ const register = async (req, res, next) => {
       return forwardError(next, res, new ConflictError("User already exists"));
     }
 
-    const fullName = formatFullName(firstName, lastName) || name;
+    const fullName = name || formatFullName(firstName, lastName);
     const user = await User.create({
       firstName,
       lastName,

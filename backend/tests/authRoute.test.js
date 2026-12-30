@@ -111,7 +111,48 @@ test("registering a new user with valid details returns 201 and JWT token", asyn
   assert.equal(res.status, 201);
   const data = await res.json();
   assert.equal(data.email, "newuser@example.com");
+  assert.equal(data.name, "John Doe");
   assert.ok(data.token, "JWT token should be returned");
+});
+
+test("registering derives a display name when combined name is omitted", async () => {
+  const res = await post("/api/auth/register", {
+    firstName: "Asha",
+    lastName: "Rao",
+    email: "asha.rao@example.com",
+    password: "Password123!",
+  });
+
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.name, "Asha Rao");
+});
+
+test("registering supports compound surnames and Unicode names", async () => {
+  const res = await post("/api/auth/register", {
+    firstName: "José",
+    lastName: "de la Cruz",
+    email: "unicode.name@example.com",
+    password: "Password123!",
+  });
+
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.name, "José de la Cruz");
+});
+
+test("registering preserves a separately supplied display name", async () => {
+  const res = await post("/api/auth/register", {
+    firstName: "Asha",
+    lastName: "Rao",
+    name: "Asha R.",
+    email: "separate.name@example.com",
+    password: "Password123!",
+  });
+
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.name, "Asha R.");
 });
 
 test("registering with an already existing email returns 409", async () => {
