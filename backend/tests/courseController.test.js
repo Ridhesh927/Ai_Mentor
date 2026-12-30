@@ -98,10 +98,7 @@ beforeEach(() => {
   Course.create = async (data) => ({ id: 1, ...data });
   Course.destroy = async () => 0;
 
-  CourseWishlist.findOrCreate = async () => [
-    { id: 1, userId: "user-1", courseId: 1 },
-    true,
-  ];
+  CourseWishlist.findOrCreate = async () => [{ id: 1, userId: "user-1", courseId: 1 }, true];
   CourseWishlist.findOne = async () => null;
   CourseWishlist.destroy = async () => 1;
   CourseWishlist.findAndCountAll = async () => ({
@@ -268,9 +265,7 @@ test("getEnrollmentHistory scopes payments to the authenticated learner and maps
     {
       user: {
         id: "user-1",
-        purchasedCourses: [
-          { courseId: 1, purchaseDate: new Date("2026-12-20") },
-        ],
+        purchasedCourses: [{ courseId: 1, purchaseDate: new Date("2026-12-20") }],
       },
       query: {},
     },
