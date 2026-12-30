@@ -141,9 +141,16 @@ test("chat returns a translatable error category on AI service network failure",
 test("chat aborts a hung AI provider request within the configured timeout", async () => {
   globalThis.fetch = async (_url, options) =>
     new Promise((_, reject) => {
-      options.signal.addEventListener("abort", () => reject(options.signal.reason), {
-        once: true,
-      });
+      // AbortSignal.timeout() uses an unref'd timer in Node.js; keep the event loop alive until abort fires.
+      const keepAlive = setTimeout(() => {}, 2000);
+      options.signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(keepAlive);
+          reject(options.signal.reason);
+        },
+        { once: true },
+      );
     });
 
   const started = Date.now();

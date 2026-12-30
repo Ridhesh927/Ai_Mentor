@@ -15,7 +15,6 @@ import { protect } from "../middleware/authMiddleware.js";
 import validate from "../middleware/validate.js";
 import {
   courseIdParamsSchema,
-  notificationIdParamsSchema,
   announcementParamsSchema,
   listAnnouncementsQuerySchema,
   createAnnouncementSchema,
