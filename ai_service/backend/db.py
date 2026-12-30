@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import os
@@ -11,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
+from pgvector.psycopg import register_vector
 
 
 @dataclass
@@ -30,13 +30,17 @@ _pool_lock = threading.Lock()
 _ca_temp_file: str | None = None
 
 
+def _configure_connection(connection) -> None:
+    """Register PostgreSQL vector types on each pooled connection."""
+
+    register_vector(connection)
+
+
 def _safe_int(env: Mapping[str, str], name: str, default: int) -> int:
     try:
         return int(env.get(name, str(default)).strip() or str(default))
     except (TypeError, ValueError):
-        raise ValueError(
-            f"Invalid database configuration: {name} must be an integer."
-        ) from None
+        raise ValueError(f"Invalid database configuration: {name} must be an integer.") from None
 
 
 def _prepare_ca_file(
@@ -96,9 +100,7 @@ def build_database_config(
     env = os.environ if environ is None else environ
 
     is_production = env.get("NODE_ENV", "").strip().lower() == "production"
-    insecure_requested = (
-        env.get("ALLOW_INSECURE_DB_SSL", "").strip().lower() == "true"
-    )
+    insecure_requested = env.get("ALLOW_INSECURE_DB_SSL", "").strip().lower() == "true"
 
     if is_production and insecure_requested:
         raise ValueError(
@@ -140,9 +142,7 @@ def build_database_config(
                     parsed.query,
                     keep_blank_values=True,
                 )
-                ssl_modes = [
-                    value for key, value in query_items if key == "sslmode"
-                ]
+                ssl_modes = [value for key, value in query_items if key == "sslmode"]
                 ssl_mode = ssl_modes[0] if ssl_modes else None
 
                 if is_production and ssl_mode != "verify-full":
@@ -166,7 +166,8 @@ def build_database_config(
                 query_items = [
                     (key, value)
                     for key, value in query_items
-                    if key not in {
+                    if key
+                    not in {
                         "sslmode",
                         "sslrootcert",
                         "sslcert",
@@ -174,9 +175,7 @@ def build_database_config(
                     }
                 ]
 
-                effective_ssl_mode = (
-                    "require" if insecure_requested else "verify-full"
-                )
+                effective_ssl_mode = "require" if insecure_requested else "verify-full"
 
                 query_items.append(("sslmode", effective_ssl_mode))
 
@@ -211,14 +210,10 @@ def build_database_config(
             port = _safe_int(env, "DB_PORT", 5432)
 
             if not database or not username:
-                raise ValueError(
-                    "Database configuration requires DB_NAME and DB_USER."
-                )
+                raise ValueError("Database configuration requires DB_NAME and DB_USER.")
 
             if not 1 <= port <= 65535:
-                raise ValueError(
-                    "Invalid database configuration: DB_PORT is out of range."
-                )
+                raise ValueError("Invalid database configuration: DB_PORT is out of range.")
 
             # Production connections must verify the server certificate.
             conninfo_options = {
@@ -273,6 +268,7 @@ def open_database_pool() -> None:
                 max_size=config.max_size,
                 timeout=config.acquire_timeout,
                 max_idle=config.max_idle,
+                configure=_configure_connection,
                 open=False,
             )
 

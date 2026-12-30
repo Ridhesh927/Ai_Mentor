@@ -1,3 +1,4 @@
+import { QuizResultsView } from "../pages/LearningPage";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -81,6 +82,123 @@ describe("Learning workspace selectors", () => {
     expect(apply).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("radio", { name: "SRK" }));
     expect(button.disabled).toBe(false);
+  });
+  it("renders TTS voice settings, filters voices by language, and applies both celebrity and settings", () => {
+    const apply = vi.fn();
+    const close = vi.fn();
+    const ttsVoices = [
+      {
+        voice_id: "en-US-GuyNeural",
+        name: "Guy",
+        gender: "Male",
+        language: "English",
+        accent: "US",
+      },
+      {
+        voice_id: "es-ES-AlvaroNeural",
+        name: "Alvaro",
+        gender: "Male",
+        language: "Spanish",
+        accent: "Spain",
+      },
+    ];
+    render(
+      <VoiceoverDialog
+        voices={["SRK", "Modi ji"]}
+        selected="SRK"
+        ttsVoices={ttsVoices}
+        voiceSettings={{
+          language: "English",
+          voice_id: "",
+          speech_rate: "+0%",
+          speech_pitch: "+0Hz",
+        }}
+        onApply={apply}
+        onClose={close}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("learning.voice_settings.language"), {
+      target: { value: "Spanish" },
+    });
+    expect(screen.queryByRole("option", { name: /Guy/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("learning.voice_settings.tts_voice"), {
+      target: { value: "es-ES-AlvaroNeural" },
+    });
+    fireEvent.change(screen.getByLabelText("learning.voice_settings.speech_rate"), {
+      target: { value: "+10%" },
+    });
+    fireEvent.change(screen.getByLabelText("learning.voice_settings.speech_pitch"), {
+      target: { value: "-5Hz" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "learning.workspace.apply_voice" }));
+    expect(apply).toHaveBeenCalledWith("SRK", {
+      language: "Spanish",
+      voice_id: "es-ES-AlvaroNeural",
+      speech_rate: "+10%",
+      speech_pitch: "-5Hz",
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it("shows loading, empty, and error retry states for TTS voices", () => {
+    const retry = vi.fn();
+    const { rerender } = render(
+      <VoiceoverDialog
+        voices={["SRK"]}
+        selected="SRK"
+        ttsVoices={[]}
+        ttsVoicesLoading={true}
+        voiceSettings={{
+          language: "English",
+          voice_id: "",
+          speech_rate: "+0%",
+          speech_pitch: "+0Hz",
+        }}
+        onApply={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByRole("option", { name: "learning.voice_settings.loading" })).toBeTruthy();
+
+    rerender(
+      <VoiceoverDialog
+        voices={["SRK"]}
+        selected="SRK"
+        ttsVoices={[]}
+        ttsVoicesLoading={false}
+        ttsVoicesError="Network error"
+        onRetryTtsVoices={retry}
+        voiceSettings={{
+          language: "English",
+          voice_id: "",
+          speech_rate: "+0%",
+          speech_pitch: "+0Hz",
+        }}
+        onApply={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText("learning.voice_settings.load_error")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(retry).toHaveBeenCalledOnce();
+
+    rerender(
+      <VoiceoverDialog
+        voices={["SRK"]}
+        selected="SRK"
+        ttsVoices={[]}
+        ttsVoicesLoading={false}
+        ttsVoicesError={null}
+        voiceSettings={{
+          language: "English",
+          voice_id: "",
+          speech_rate: "+0%",
+          speech_pitch: "+0Hz",
+        }}
+        onApply={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText("learning.voice_settings.empty")).toBeTruthy();
   });
   it("filters course lessons and selects a result", () => {
     const select = vi.fn();
@@ -394,5 +512,84 @@ describe("Player and study polish regressions", () => {
       expect(screen.getByRole("button", { name: "learning.study.unmark" })).toBeTruthy(),
     );
     expect(updateFlashcardMastery).toHaveBeenCalledWith("d", "c", true);
+  });
+});
+
+describe("Quiz Results screen", () => {
+  const result = {
+    score: 8,
+    correctCount: 1,
+    incorrectCount: 1,
+    completed: true,
+    questions: [
+      {
+        id: 1,
+        question: "Question one?",
+        userAnswer: "A",
+        correctAnswer: "A",
+        explanation: "This answer is correct.",
+        isCorrect: true,
+      },
+      {
+        id: 2,
+        question: "Question two?",
+        userAnswer: "B",
+        correctAnswer: "C",
+        explanation: "The correct answer is C.",
+        isCorrect: false,
+      },
+      {
+        id: 3,
+        question: "Question three?",
+        userAnswer: "A",
+        correctAnswer: "B",
+      },
+    ],
+    retryPath: "/learning/course-1",
+  };
+
+  it("shows the submitted score and answer review", () => {
+    render(<QuizResultsView result={result} courseId="course-1" navigate={vi.fn()} />);
+
+    expect(screen.getByText("Score: 8%")).toBeTruthy();
+    expect(screen.getByText("Correct: 1")).toBeTruthy();
+    expect(screen.getByText("Incorrect: 1")).toBeTruthy();
+    expect(screen.getByText("Status: Completed")).toBeTruthy();
+    expect(screen.getByText(/Explanation:\s*This answer is correct\./)).toBeTruthy();
+    expect(screen.getByText(/Explanation:\s*The correct answer is C\./)).toBeTruthy();
+  });
+
+  it("filters questions using the submitted correctness values", () => {
+    render(<QuizResultsView result={result} courseId="course-1" navigate={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    expect(screen.getByText("Question one?")).toBeTruthy();
+    expect(screen.queryByText("Question two?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Incorrect" }));
+    expect(screen.getByText("Question two?")).toBeTruthy();
+    expect(screen.queryByText("Question one?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Question one?")).toBeTruthy();
+    expect(screen.getByText("Question two?")).toBeTruthy();
+    expect(screen.getByText("Question three?")).toBeTruthy();
+  });
+
+  it("supports retry and return-to-course navigation", () => {
+    const navigate = vi.fn();
+    const onRetry = vi.fn();
+
+    render(
+      <QuizResultsView result={result} courseId="course-1" navigate={navigate} onRetry={onRetry} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry Quiz" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Return to Course" }));
+    expect(navigate).toHaveBeenCalledWith("/course-preview/course-1", {
+      replace: true,
+    });
   });
 });

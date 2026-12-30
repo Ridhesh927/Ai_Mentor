@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import html
@@ -43,12 +42,7 @@ def sanitize_lesson_script(value: str) -> str:
 
     # Remove common emoji characters without removing normal punctuation.
     script = re.sub(
-        "["
-        "\U0001F000-\U0001FAFF"
-        "\U00002600-\U000027BF"
-        "\U0000FE0F"
-        "\U0000200D"
-        "]",
+        "[\U0001f000-\U0001faff\U00002600-\U000027bf\U0000fe0f\U0000200d]",
         "",
         script,
     )

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 import sys
 import time
 from typing import Any
@@ -18,6 +19,7 @@ from backend.services.job_tracker import (
     mark_job_failed,
     mark_job_ready,
     shutdown_failed_jobs,
+    update_job_stage,
 )
 from backend.services import media_processor
 from backend.services.providers import manager as provider_manager
@@ -32,6 +34,49 @@ from backend.utils.logging_utils import log_event, short_error
 from backend.utils.subtitles import write_subtitles
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+LOCAL_MEDIA_RETENTION_SECONDS = int(os.getenv("LOCAL_MEDIA_RETENTION_SECONDS", str(24 * 60 * 60)))
+MAX_LOCAL_MEDIA_BYTES = int(os.getenv("MAX_LOCAL_MEDIA_BYTES", str(1024 * 1024 * 1024)))
+
+
+def get_local_media_size_bytes(output_dir: str) -> int:
+    """Return total size in bytes of all regular files inside output_dir."""
+    root = Path(output_dir)
+    if not root.exists():
+        return 0
+    total = 0
+    for file_path in root.rglob("*"):
+        if file_path.is_file():
+            try:
+                total += file_path.stat().st_size
+            except OSError:
+                continue
+    return total
+
+
+def cleanup_expired_media(output_dir: str, retention_seconds: int | None = None) -> int:
+    """Delete local media files older than retention_seconds and return deleted count."""
+    root = Path(output_dir)
+    if not root.exists():
+        return 0
+    ttl = LOCAL_MEDIA_RETENTION_SECONDS if retention_seconds is None else retention_seconds
+    cutoff = time.time() - ttl
+    removed = 0
+    for file_path in root.rglob("*"):
+        if not file_path.is_file():
+            continue
+        try:
+            if file_path.stat().st_mtime < cutoff:
+                file_path.unlink()
+                removed += 1
+        except OSError as error:
+            log_event(
+                "WARN",
+                "Failed to remove expired media",
+                file=file_path.name,
+                error=short_error(error),
+            )
+    return removed
 
 
 def _resolve_callable(name: str, fallback: Any) -> Any:
@@ -190,13 +235,12 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
         )
 
         log_event("INFO", "User preferences", configured=bool(data.preferences))
-
+        # Stage 1: Generate the educational script
+        update_job_stage(base_filename, "script_generation")
         script_generator = _resolve_callable(
             "generate_lesson_script", provider_manager.generate_lesson_script
         )
-        script, provider_used, model_used = await eff_asyncio.to_thread(
-            script_generator, data
-        )
+        script, provider_used, model_used = await eff_asyncio.to_thread(script_generator, data)
         script = validate_lesson_script(script)
         log_event("INFO", "Script prepared", words=len(script.split()))
 
@@ -209,6 +253,11 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
         eff_os.makedirs(text_dir, exist_ok=True)
         eff_os.makedirs(audio_dir, exist_ok=True)
         eff_os.makedirs(video_dir, exist_ok=True)
+        removed_expired = cleanup_expired_media(base_output_dir)
+        if removed_expired:
+            log_event("CLEAN", "Expired local media removed", count=removed_expired)
+        if get_local_media_size_bytes(base_output_dir) >= MAX_LOCAL_MEDIA_BYTES:
+            raise RuntimeError("Local media storage quota exceeded")
 
         text_path = eff_os.path.join(text_dir, f"{base_filename}.txt")
         audio_path = eff_os.path.join(audio_dir, f"{base_filename}.mp3")
@@ -231,7 +280,8 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
             selected_voice = voices.get_voice(data.voice_id)
             rate = data.speech_rate if data.speech_rate else "+0%"
             pitch = data.speech_pitch if data.speech_pitch else "+0Hz"
-
+            # Stage 2: Generate AI audio narration
+            update_job_stage(base_filename, "audio_generation")
             tts_fn = _resolve_callable("generate_tts", media_processor.generate_tts)
             timing_events = await tts_fn(
                 script, audio_path, voice_id=selected_voice, rate=rate, pitch=pitch
@@ -253,7 +303,8 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                 failure_code="narration_failed",
             )
             return
-
+        # Stage 3: Render and synchronize the video
+        update_job_stage(base_filename, "video_rendering")
         # 5️⃣ Try AI Avatar Video
         avatar_video_url = None
         renderer_used = "did"
@@ -268,14 +319,10 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
 
             log_event("OK", "D-ID avatar render completed")
 
-            avatar_download = eff_os.path.join(
-                audio_dir, f"{base_filename}.avatar-source.mp4"
-            )
+            avatar_download = eff_os.path.join(audio_dir, f"{base_filename}.avatar-source.mp4")
 
             # Stream avatar video in chunks with size limiting instead of loading it entirely into RAM
-            download_fn = _resolve_callable(
-                "download_avatar_source", download_avatar_source
-            )
+            download_fn = _resolve_callable("download_avatar_source", download_avatar_source)
             await eff_asyncio.to_thread(
                 download_fn,
                 avatar_video_url,
@@ -311,9 +358,7 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                         error=short_error(cleanup_error),
                     )
             if not eff_os.path.exists(final_video):
-                raise RuntimeError(
-                    "Avatar normalization completed without an output video"
-                )
+                raise RuntimeError("Avatar normalization completed without an output video")
             log_event(
                 "OK",
                 "Avatar video normalized to landscape",
@@ -358,7 +403,23 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
             run_ffmpeg_fn = _resolve_callable(
                 "run_ffmpeg_command", media_processor.run_ffmpeg_command
             )
-            ffmpeg_returncode, error_msg = await run_ffmpeg_fn(ffmpeg_args)
+
+            render_ok = False
+            try:
+                ffmpeg_returncode, error_msg = await run_ffmpeg_fn(ffmpeg_args)
+                render_ok = ffmpeg_returncode == 0
+            finally:
+                if not render_ok:
+                    try:
+                        if eff_os.path.exists(final_video):
+                            eff_os.remove(final_video)
+                    except OSError as cleanup_error:
+                        log_event(
+                            "WARN",
+                            "Partial video cleanup failed",
+                            error=short_error(cleanup_error),
+                        )
+
             if ffmpeg_returncode != 0:
                 error_msg = error_msg or "FFmpeg exited without diagnostic output"
                 log_event(
@@ -409,7 +470,9 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
         vtt_path, srt_path = None, None
         try:
             vtt_path, srt_path = subtitles_writer(
-                script, audio_path, eff_os.path.join(video_dir, base_filename),
+                script,
+                audio_path,
+                eff_os.path.join(video_dir, base_filename),
                 timing_events=timing_events,
             )
             log_event("OK", "Subtitle files created")
@@ -419,12 +482,14 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                 "Subtitle generation failed; video remains available",
                 error=short_error(sub_err),
             )
-
-        # 7️⃣ Upload to Cloudinary
+        # Stage 4: Upload video to Cloudinary
+        update_job_stage(base_filename, "cloudinary_upload")
+        # 7. Upload to Cloudinary
         cloudinary_url = None
         try:
             log_event("RUN", "Uploading lesson video")
-            upload_result = await asyncio.to_thread(cloudinary_mod.uploader.upload,
+            upload_result = await asyncio.to_thread(
+                cloudinary_mod.uploader.upload,
                 final_video,
                 resource_type="video",
                 folder="ai_mentor/videos",
@@ -441,7 +506,6 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                 error=short_error(cloud_err),
             )
 
-
         local_video_url = f"/video-stream/{base_filename}.mp4"
         local_vtt_url = f"/video-stream/{base_filename}.vtt" if vtt_path else None
         local_srt_url = f"/video-stream/{base_filename}.srt" if srt_path else None
@@ -449,20 +513,26 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
 
         if vtt_path and srt_path:
             try:
-                vtt_url = (await asyncio.to_thread(cloudinary_mod.uploader.upload,
-                    vtt_path,
-                    resource_type="raw",
-                    folder="ai_mentor/subtitles",
-                    public_id=f"{base_filename}.vtt",
-                    overwrite=True,
-                )).get("secure_url")
-                srt_url = (await asyncio.to_thread(cloudinary_mod.uploader.upload,
-                    srt_path,
-                    resource_type="raw",
-                    folder="ai_mentor/subtitles",
-                    public_id=f"{base_filename}.srt",
-                    overwrite=True,
-                )).get("secure_url")
+                vtt_url = (
+                    await asyncio.to_thread(
+                        cloudinary_mod.uploader.upload,
+                        vtt_path,
+                        resource_type="raw",
+                        folder="ai_mentor/subtitles",
+                        public_id=f"{base_filename}.vtt",
+                        overwrite=True,
+                    )
+                ).get("secure_url")
+                srt_url = (
+                    await asyncio.to_thread(
+                        cloudinary_mod.uploader.upload,
+                        srt_path,
+                        resource_type="raw",
+                        folder="ai_mentor/subtitles",
+                        public_id=f"{base_filename}.srt",
+                        overwrite=True,
+                    )
+                ).get("secure_url")
                 log_event("OK", "Subtitle files uploaded")
             except Exception as sub_up_err:
                 log_event(
@@ -544,16 +614,20 @@ async def process_lesson(data: LessonRequest, base_filename: str) -> None:
                     )
         else:
             log_event("WARN", "Local media retained because upload failed")
-            log_event("INFO", "Local fallback files require later cleanup")
+            removed_expired = cleanup_expired_media(base_output_dir)
+            log_event(
+                "INFO",
+                "Local fallback files subject to TTL cleanup",
+                retention_hours=round(LOCAL_MEDIA_RETENTION_SECONDS / 3600, 1),
+                expired_removed=removed_expired,
+            )
 
     except Exception as e:
         mark_job_failed(
             base_filename,
             e,
             failure_code=(
-                "provider_failed"
-                if isinstance(e, ProviderGenerationError)
-                else "generation_failed"
+                "provider_failed" if isinstance(e, ProviderGenerationError) else "generation_failed"
             ),
         )
         log_event("ERROR", "Lesson generation failed", job=base_filename, error=short_error(e))

@@ -164,16 +164,14 @@ function App() {
             sidebarCollapsed={sidebarCollapsed}
           />
 
-          <section className="p-4 md:p-8">
-            <div className="rounded-2xl bg-card border border-border overflow-hidden shadow-[0_2px_8px_rgba(26,26,26,0.06)]">
-              {courseMatch ? (
-                <CourseDetailsPage courseId={decodeURIComponent(courseMatch[1])} />
-              ) : CurrentPage ? (
-                <CurrentPage />
-              ) : (
-                <DashboardPage />
-              )}
-            </div>
+          <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            {courseMatch ? (
+              <CourseDetailsPage courseId={decodeURIComponent(courseMatch[1])} />
+            ) : CurrentPage ? (
+              <CurrentPage />
+            ) : (
+              <DashboardPage />
+            )}
           </section>
         </main>
       </div>

@@ -1,36 +1,93 @@
 from __future__ import annotations
-
+from contextlib import contextmanager
 import logging
 import os
 import re
+import time
 
 from backend.config import (
     GEMINI_EXPLAIN_MODEL,
     GEMINI_MODEL,
     GROQ_EXPLAIN_MODEL,
     GROQ_MODEL,
+    GEMINI_CHAT_MODEL,
 )
 
 logger = logging.getLogger(__name__)
 
 
 SAFE_LOG_FIELDS = {
-    "job", "correlation_id", "provider", "model", "stage", "status",
-    "configured", "words", "duration", "audio", "delivery",
-    "attempt", "code", "error", "failure",
+    "job",
+    "correlation_id",
+    "provider",
+    "model",
+    "stage",
+    "status",
+    "configured",
+    "words",
+    "duration",
+    "audio",
+    "delivery",
+    "attempt",
+    "code",
+    "error",
+    "failure",
+    "duration_ms",
+    "retrieved",
+    "used",
+    "dropped",
+    "created",
+    "reused",
+    "outcome",
+    "course_id",
+    "latency_ms",
 }
 SAFE_LOG_VALUES = {
     "provider": {"gemini", "groq"},
-    "stage": {"started", "completed", "failed"},
+    "stage": {
+        "started",
+        "completed",
+        "failed",
+        "embed",
+        "search",
+        "assemble",
+        "generate",
+        "ingest",
+    },
+    "outcome": {"grounded", "no_context", "degraded", "failed"},
     "status": {"queued", "processing", "completed", "failed"},
     "configured": {"true", "false"},
     "delivery": {"cloud", "local"},
-    "error": {"provider_failed", "timeout", "missing_file",
-              "permission_denied", "subprocess_failed",
-              "invalid_data", "processing_error"},
-    "failure": {"provider_failed", "timeout", "missing_file",
-                "permission_denied", "subprocess_failed",
-                "invalid_data", "processing_error"},
+    "error": {
+        "provider_failed",
+        "timeout",
+        "missing_file",
+        "permission_denied",
+        "subprocess_failed",
+        "invalid_data",
+        "processing_error",
+        "rate_limited",
+        "unavailable",
+        "network",
+        "generic",
+        "malformed_response",
+        "config",
+    },
+    "failure": {
+        "provider_failed",
+        "timeout",
+        "missing_file",
+        "permission_denied",
+        "subprocess_failed",
+        "invalid_data",
+        "processing_error",
+        "rate_limited",
+        "unavailable",
+        "network",
+        "generic",
+        "malformed_response",
+        "config",
+    },
 }
 SAFE_MESSAGES = {
     "Log event omitted: invalid message",
@@ -42,6 +99,7 @@ SAFE_MESSAGES = {
     "Lesson script generated",
     "Gemini lesson generation failed",
     "Gemini quiz generation failed",
+    "Gemini flashcard generation failed",
     "Gemini syllabus generation failed; trying Groq",
     "Gemini returned invalid syllabus JSON",
     "Groq returned invalid syllabus JSON",
@@ -54,6 +112,7 @@ SAFE_MESSAGES = {
     "Generating quiz",
     "Quiz generated and validated",
     "Quiz generation attempt failed",
+    "Flashcard generation attempt failed",
     "Gemini code analysis failed",
     "Groq code analysis failed",
     "Invalid AI response",
@@ -82,6 +141,11 @@ SAFE_MESSAGES = {
     "Generating syllabus with Gemini",
     "Trying Groq fallback for lesson script",
     "Groq fallback lesson script generated",
+    "RAG stage event",
+    "RAG pipeline completed",
+    "RAG ingestion completed",
+    "Assistant provider request failed",
+    "Assistant provider response generated",
 }
 
 
@@ -120,6 +184,22 @@ def log_event(level: str, message: str, **details) -> None:
         elif key in {"words", "attempt"}:
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 safe_details[key] = value
+        elif key in {"retrieved", "used", "dropped", "created", "reused"}:
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                safe_details[key] = value
+        elif key == "duration_ms":
+            if (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and 0 <= value <= 86400000
+            ):
+                safe_details[key] = round(float(value), 2)
+        elif key == "course_id":
+            if (isinstance(value, int) and not isinstance(value, bool) and value >= 0) or (
+                isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value)
+            ):
+                safe_details[key] = value
+
         elif key == "duration":
             if (
                 isinstance(value, (int, float))
@@ -127,17 +207,26 @@ def log_event(level: str, message: str, **details) -> None:
                 and 0 <= value <= 86400
             ):
                 safe_details[key] = value
+        elif key == "latency_ms":
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                safe_details[key] = value
         elif key in {"job", "correlation_id"}:
             if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value):
                 safe_details[key] = value
         elif key in {"audio", "duration"}:
             if isinstance(value, str) and re.fullmatch(r"\\d+(?:\\.\\d+)?s", value):
                 safe_details[key] = value
-            elif key == "duration" and isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 86400:
+            elif (
+                key == "duration"
+                and isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and 0 <= value <= 86400
+            ):
                 safe_details[key] = value
         elif key == "model":
             if isinstance(value, str) and value in {
                 GEMINI_MODEL,
+                GEMINI_CHAT_MODEL,
                 GEMINI_EXPLAIN_MODEL,
                 GROQ_MODEL,
                 GROQ_EXPLAIN_MODEL,
@@ -173,5 +262,46 @@ def short_error(error: Exception | str, limit: int = 180) -> str:
     if isinstance(error, OSError):
         return "processing_error"
     if isinstance(error, Exception):
-        return "provider_failed" if "provider" in type(error).__name__.lower() else "processing_error"
+        return (
+            "provider_failed" if "provider" in type(error).__name__.lower() else "processing_error"
+        )
     return "processing_error"
+
+
+@contextmanager
+def track_rag_stage(
+    stage: str,
+    *,
+    course_id: int | str | None = None,
+    correlation_id: str | None = None,
+):
+    """Measure a RAG stage duration and emit a content-free structured log."""
+    state: dict[str, object] = {}
+    start = time.perf_counter()
+    try:
+        yield state
+    except Exception as exc:
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        log_event(
+            "WARNING",
+            "RAG stage event",
+            stage=stage,
+            duration_ms=duration_ms,
+            outcome="failed",
+            error=type(exc).__name__.lower(),
+            course_id=course_id,
+            correlation_id=correlation_id,
+            **state,
+        )
+        raise
+    else:
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        log_event(
+            "INFO",
+            "RAG stage event",
+            stage=stage,
+            duration_ms=duration_ms,
+            course_id=course_id,
+            correlation_id=correlation_id,
+            **state,
+        )

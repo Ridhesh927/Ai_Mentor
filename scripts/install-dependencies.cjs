@@ -30,8 +30,16 @@ function run(command, args, cwd, label, env = process.env) {
 }
 
 function findCommand(command) {
+  if (existsSync(command)) {
+    return true;
+  }
+
   const checker = process.platform === "win32" ? "where.exe" : "which";
-  const result = spawnSync(checker, [command], { stdio: "ignore", windowsHide: true });
+  const result = spawnSync(checker, [command], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+
   return result.status === 0;
 }
 

@@ -240,9 +240,7 @@ def test_partial_stream_omitting_last_word_matches_fallback(seed):
     _assert_cue_invariants(cues, script, clip_duration, seed=seed)
 
 
-def test_write_subtitles_keeps_bounded_cues_with_randomized_partial_stream(
-    monkeypatch, tmp_path
-):
+def test_write_subtitles_keeps_bounded_cues_with_randomized_partial_stream(monkeypatch, tmp_path):
     """End-to-end check on write_subtitles when timing stream omits the last word."""
     rng = random.Random(1087)
     script = _make_random_script(rng, min_words=4, max_words=10)

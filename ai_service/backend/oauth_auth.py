@@ -1,4 +1,4 @@
-﻿import os
+import os
 import asyncio
 
 import jwt
@@ -9,6 +9,12 @@ from jwt.exceptions import (
     InvalidTokenError,
 )
 from starlette.responses import JSONResponse
+
+PUBLIC_PROBES = {
+    ("GET", "/"),
+    ("GET", "/health/live"),
+    ("GET", "/health/ready"),
+}
 
 
 class OAuth2Middleware:
@@ -22,12 +28,14 @@ class OAuth2Middleware:
         self.jwks_url = os.getenv("OAUTH_JWKS_URL")
         self.required_scope = os.getenv("OAUTH_REQUIRED_SCOPE", "ai:access")
 
-        self.configured = all([
-            self.issuer,
-            self.audience,
-            self.jwks_url,
-            self.required_scope,
-        ])
+        self.configured = all(
+            [
+                self.issuer,
+                self.audience,
+                self.jwks_url,
+                self.required_scope,
+            ]
+        )
 
         self.jwks_client = (
             PyJWKClient(
@@ -36,7 +44,8 @@ class OAuth2Middleware:
                 lifespan=300,
                 timeout=5,
             )
-            if self.configured else None
+            if self.configured
+            else None
         )
 
     async def __call__(self, scope, receive, send):
@@ -47,8 +56,8 @@ class OAuth2Middleware:
         path = scope.get("path", "")
         method = scope.get("method", "")
 
-        # Only the root health endpoint is public.
-        if path == "/" and method == "GET":
+        # Only fixed health probe endpoints are public.
+        if (method, path) in PUBLIC_PROBES:
             await self.app(scope, receive, send)
             return
 
@@ -66,9 +75,7 @@ class OAuth2Middleware:
             return
 
         headers = dict(scope.get("headers", []))
-        authorization = headers.get(b"authorization", b"").decode(
-            "latin-1"
-        )
+        authorization = headers.get(b"authorization", b"").decode("latin-1")
 
         if not authorization.startswith("Bearer "):
             response = JSONResponse(
@@ -147,5 +154,11 @@ class OAuth2Middleware:
             )
             await response(scope, receive, send)
             return
+
+        # Expose only verified client identity claims to downstream services.
+        scope.setdefault("state", {})["oauth_claims"] = {
+            "client_id": claims.get("client_id"),
+            "azp": claims.get("azp"),
+        }
 
         await self.app(scope, receive, send)

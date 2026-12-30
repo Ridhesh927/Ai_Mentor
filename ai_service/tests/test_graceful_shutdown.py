@@ -7,9 +7,7 @@ import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
-LESSON_ENDPOINT_PATH = (
-    BACKEND_DIR / "api" / "v1" / "endpoints" / "lessons.py"
-)
+LESSON_ENDPOINT_PATH = BACKEND_DIR / "api" / "v1" / "endpoints" / "lessons.py"
 
 from job_shutdown import wait_for_jobs_to_finish
 from backend.services import job_tracker
@@ -177,10 +175,10 @@ def test_late_failure_preserves_shutdown_status_and_cleans_cache():
         assert job_tracker.job_status[job_id]["failure_code"] == "shutdown_timeout"
         assert job_tracker.job_status[job_id]["meta"]["provider"] == "gemini"
         assert job_tracker.job_status[job_id]["meta"]["timestamps"]["queued_at"] == "queued-time"
-        assert job_tracker.job_status[job_id]["meta"]["timestamps"]["failed_at"] == shutdown_timestamp
-        assert not any(
-            value == job_id for value in job_tracker.generation_cache.values()
+        assert (
+            job_tracker.job_status[job_id]["meta"]["timestamps"]["failed_at"] == shutdown_timestamp
         )
+        assert not any(value == job_id for value in job_tracker.generation_cache.values())
     finally:
         job_tracker.active_jobs.discard(job_id)
         job_tracker.shutdown_failed_jobs.discard(job_id)
@@ -196,9 +194,15 @@ def test_shutdown_releases_queued_and_processing_jobs_to_terminal_ttl():
     cache = {"a": "queued", "b": "processing", "c": "unrelated"}
     failed = set()
     clock[0] = 10
-    asyncio.run(wait_for_jobs_to_finish(
-        {"queued", "processing"}, statuses, failed, timeout_seconds=0, generation_cache=cache,
-    ))
+    asyncio.run(
+        wait_for_jobs_to_finish(
+            {"queued", "processing"},
+            statuses,
+            failed,
+            timeout_seconds=0,
+            generation_cache=cache,
+        )
+    )
     assert failed == {"queued", "processing"}
     assert cache == {"c": "unrelated"}
     for job in failed:

@@ -1,8 +1,16 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from backend.schemas.assistant import AssistantRequest, AssistantResponse
 from backend.services import assistant_service
+from backend.services import model_streams
+
+
+@pytest.fixture(autouse=True)
+def disable_groq_unless_tested(monkeypatch):
+    monkeypatch.setattr(assistant_service, "GROQ_ENABLED", False)
 
 
 def create_request():
@@ -29,19 +37,19 @@ def test_assistant_sends_structured_history_and_context():
         candidates=[],
     )
 
-    with patch.object(
-        assistant_service,
-        "GEMINI_API_KEY",
-        "test-key",
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=response,
-    ) as mock_gemini:
-
-        result = assistant_service.generate_assistant_response(
-            create_request()
-        )
+    with (
+        patch.object(
+            assistant_service,
+            "GEMINI_API_KEY",
+            "test-key",
+        ),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=response,
+        ) as mock_gemini,
+    ):
+        result = assistant_service.generate_assistant_response(create_request())
 
     assert result["reply"] == "Python loops repeat instructions."
     assert result["error"] is None
@@ -56,17 +64,120 @@ def test_assistant_sends_structured_history_and_context():
     assert "Beginner student" in kwargs["system_instruction"]
 
 
+def test_assistant_uses_configured_chat_model():
+    response = SimpleNamespace(text="Python loops repeat instructions.", candidates=[])
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GEMINI_CHAT_MODEL", "custom-chat-model"),
+        patch.object(
+            assistant_service, "generate_gemini_chat_content", return_value=response
+        ) as mock_gemini,
+    ):
+        assistant_service.generate_assistant_response(create_request())
+
+    assert mock_gemini.call_args.kwargs["model"] == "custom-chat-model"
+
+
+def test_assistant_falls_back_to_groq_after_gemini_failure():
+    groq_response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="Fallback answer."))]
+    )
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GROQ_ENABLED", True),
+        patch.object(assistant_service, "GROQ_API_KEY", "test-groq-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            side_effect=RuntimeError("private provider error"),
+        ) as mock_gemini,
+        patch.object(
+            assistant_service,
+            "generate_groq_chat_content",
+            return_value=groq_response,
+        ) as mock_groq,
+    ):
+        result = assistant_service.generate_assistant_response(create_request())
+
+    assert result["reply"] == "Fallback answer."
+    assert result["error"] is None
+    assert mock_groq.call_args.kwargs["model"] == assistant_service.GROQ_MODEL
+    assert 0 < mock_gemini.call_args.kwargs["timeout"] <= (assistant_service.CHAT_TIMEOUT_MS / 1000)
+    assert 0 < mock_groq.call_args.kwargs["timeout"] <= (assistant_service.CHAT_TIMEOUT_MS / 1000)
+    assert mock_groq.call_args.kwargs["contents"][-1]["parts"][0]["text"] == (
+        "Explain Python loops"
+    )
+
+
+def test_assistant_returns_safe_error_when_both_providers_fail(caplog):
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(assistant_service, "GROQ_ENABLED", True),
+        patch.object(assistant_service, "GROQ_API_KEY", "test-groq-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            side_effect=RuntimeError("private Gemini detail"),
+        ),
+        patch.object(
+            assistant_service,
+            "generate_groq_chat_content",
+            side_effect=RuntimeError("private Groq detail"),
+        ),
+    ):
+        result = assistant_service.generate_assistant_response(create_request())
+
+    assert result["reply"] is None
+    assert result["error"] == "network"
+    assert "private Gemini detail" not in caplog.text
+    assert "private Groq detail" not in caplog.text
+
+
+def test_assistant_stream_falls_back_to_groq_and_discards_partial_gemini_text(monkeypatch):
+    monkeypatch.setattr(model_streams, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(model_streams, "GROQ_ENABLED", True)
+    monkeypatch.setattr(model_streams, "GROQ_API_KEY", "test-groq-key")
+    groq_response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="Fallback answer."))]
+    )
+
+    def failing_gemini_stream(*args, **kwargs):
+        yield SimpleNamespace(text="Incomplete answer.", candidates=[])
+        raise RuntimeError("private Gemini detail")
+
+    monkeypatch.setattr(model_streams, "gemini_stream", failing_gemini_stream)
+    groq = patch.object(
+        model_streams,
+        "generate_groq_chat_content",
+        return_value=groq_response,
+    )
+    with groq as mock_groq:
+        events = list(model_streams.assistant_events(create_request()))
+
+    reset_index = next(
+        index for index, event in enumerate(events) if event.startswith("event: reset")
+    )
+    assert any("Incomplete answer." in event for event in events[:reset_index])
+    assert any("Fallback answer." in event for event in events[reset_index + 1 :])
+    assert not any("Incomplete answer." in event for event in events[reset_index + 1 :])
+    assert mock_groq.call_args.kwargs["model"] == assistant_service.GROQ_MODEL
+    assert mock_groq.call_args.kwargs["timeout"] > 0
+
+
 def test_english_question_with_hindi_interface_returns_hindi_response():
     request = create_request()
     request.message = "What is a loop?"
     request.context = "Language:\nhi"
     expected_reply = "लूप निर्देशों को बार-बार चलाता है।"
 
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=SimpleNamespace(text=expected_reply, candidates=[]),
-    ) as mock_gemini:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=SimpleNamespace(text=expected_reply, candidates=[]),
+        ) as mock_gemini,
+    ):
         result = assistant_service.generate_assistant_response(request)
 
     assert result["reply"] == expected_reply
@@ -82,11 +193,14 @@ def test_hindi_question_with_english_interface_returns_english_response():
     request.context = "Language:\nen"
     expected_reply = "A loop repeats a set of instructions."
 
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=SimpleNamespace(text=expected_reply, candidates=[]),
-    ) as mock_gemini:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=SimpleNamespace(text=expected_reply, candidates=[]),
+        ) as mock_gemini,
+    ):
         result = assistant_service.generate_assistant_response(request)
 
     assert result["reply"] == expected_reply
@@ -98,12 +212,17 @@ def test_hindi_question_with_english_interface_returns_english_response():
 
 def test_assistant_instructions_preserve_technical_content():
     request = create_request()
-    request.context = "Language:\nhi\nCourse: React Fundamentals\nLesson: useEffect Hook\nID: lesson_42"
+    request.context = (
+        "Language:\nhi\nCourse: React Fundamentals\nLesson: useEffect Hook\nID: lesson_42"
+    )
     response = SimpleNamespace(text="यह useEffect Hook का परिचय है।", candidates=[])
 
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service, "generate_gemini_chat_content", return_value=response
-    ) as mock_gemini:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(
+            assistant_service, "generate_gemini_chat_content", return_value=response
+        ) as mock_gemini,
+    ):
         assistant_service.generate_assistant_response(request)
 
     instruction = mock_gemini.call_args.kwargs["system_instruction"]
@@ -126,19 +245,19 @@ def test_assistant_extracts_navigation_route():
         candidates=[],
     )
 
-    with patch.object(
-        assistant_service,
-        "GEMINI_API_KEY",
-        "test-key",
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=response,
+    with (
+        patch.object(
+            assistant_service,
+            "GEMINI_API_KEY",
+            "test-key",
+        ),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=response,
+        ),
     ):
-
-        result = assistant_service.generate_assistant_response(
-            create_request()
-        )
+        result = assistant_service.generate_assistant_response(create_request())
 
     assert result["reply"] == (
         "Opening your dashboard.\nThe dashboard shows your learning progress.\n"
@@ -150,38 +269,38 @@ def test_assistant_extracts_navigation_route():
 def test_assistant_handles_empty_gemini_response():
     response = SimpleNamespace(text="", candidates=[])
 
-    with patch.object(
-        assistant_service,
-        "GEMINI_API_KEY",
-        "test-key",
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=response,
+    with (
+        patch.object(
+            assistant_service,
+            "GEMINI_API_KEY",
+            "test-key",
+        ),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=response,
+        ),
     ):
-
-        result = assistant_service.generate_assistant_response(
-            create_request()
-        )
+        result = assistant_service.generate_assistant_response(create_request())
 
     assert result["error"] == "malformed_response"
     assert result["route"] is None
 
 
 def test_assistant_handles_gemini_timeout():
-    with patch.object(
-        assistant_service,
-        "GEMINI_API_KEY",
-        "test-key",
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        side_effect=TimeoutError(),
+    with (
+        patch.object(
+            assistant_service,
+            "GEMINI_API_KEY",
+            "test-key",
+        ),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            side_effect=TimeoutError(),
+        ),
     ):
-
-        result = assistant_service.generate_assistant_response(
-            create_request()
-        )
+        result = assistant_service.generate_assistant_response(create_request())
 
     assert result["error"] == "timeout"
     assert result["route"] is None
@@ -194,19 +313,19 @@ def test_assistant_handles_blocked_response():
         candidates=[candidate],
     )
 
-    with patch.object(
-        assistant_service,
-        "GEMINI_API_KEY",
-        "test-key",
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=response,
+    with (
+        patch.object(
+            assistant_service,
+            "GEMINI_API_KEY",
+            "test-key",
+        ),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=response,
+        ),
     ):
-
-        result = assistant_service.generate_assistant_response(
-            create_request()
-        )
+        result = assistant_service.generate_assistant_response(create_request())
 
     assert result["error"] == "moderated"
     assert result["route"] is None
@@ -215,13 +334,14 @@ def test_assistant_handles_blocked_response():
 
 def _run(text):
     response = SimpleNamespace(text=text, candidates=[])
-    with patch.object(
-        assistant_service, "GEMINI_API_KEY", "test-key"
-    ), patch.object(
-        assistant_service,
-        "generate_gemini_chat_content",
-        return_value=response,
-    ) as mock_gemini:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=response,
+        ) as mock_gemini,
+    ):
         result = assistant_service.generate_assistant_response(create_request())
     return result, mock_gemini
 
@@ -258,10 +378,14 @@ def test_verified_identifiers_stay_out_of_prompts():
     request = create_request()
     payload = request.model_dump()
     request = type(request)(**{**payload, "userId": "private-uid", "courseId": 123456})
-    with patch.object(assistant_service, "GEMINI_API_KEY", "test-key"), patch.object(
-        assistant_service, "generate_gemini_chat_content",
-        return_value=SimpleNamespace(text="OK", candidates=[]),
-    ) as model:
+    with (
+        patch.object(assistant_service, "GEMINI_API_KEY", "test-key"),
+        patch.object(
+            assistant_service,
+            "generate_gemini_chat_content",
+            return_value=SimpleNamespace(text="OK", candidates=[]),
+        ) as model,
+    ):
         assistant_service.generate_assistant_response(request)
     assert "private-uid" not in str(model.call_args)
     assert "123456" not in str(model.call_args)

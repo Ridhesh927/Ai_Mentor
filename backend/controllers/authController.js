@@ -2,9 +2,14 @@ import crypto from "crypto";
 import User from "../models/User.js";
 import jwt from "jsonwebtoken";
 import { Op } from "sequelize";
-import { ensureProfileCompleteness, formatFullName } from "../utils/userUtils.js";
+import {
+  ensureProfileCompleteness,
+  formatFullName,
+  resolveGoogleProfileNames,
+} from "../utils/userUtils.js";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { authServices } from "../services/authExternalServices.js";
+import { normalizeEmail } from "../schemas/authSchema.js";
 import {
   AppError,
   BadRequestError,
@@ -16,6 +21,7 @@ import {
 } from "../utils/error.js";
 
 import buildLogger from "../utils/logger.js";
+import { parseDeviceLabel } from "../utils/deviceLabel.js";
 
 const log = buildLogger("AUTH_CTRL");
 
@@ -44,25 +50,6 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 const MAX_ACTIVE_SESSIONS = 20;
-
-const parseDeviceLabel = (userAgent = "") => {
-  if (!userAgent || typeof userAgent !== "string") return "Unknown device";
-
-  let browser = "Browser";
-  if (/Edg\//i.test(userAgent)) browser = "Edge";
-  else if (/Chrome\//i.test(userAgent) && !/Chromium/i.test(userAgent)) browser = "Chrome";
-  else if (/Firefox\//i.test(userAgent)) browser = "Firefox";
-  else if (/Safari\//i.test(userAgent) && !/Chrome\//i.test(userAgent)) browser = "Safari";
-
-  let os = "Unknown OS";
-  if (/Windows/i.test(userAgent)) os = "Windows";
-  else if (/iPhone|iPad|iOS/i.test(userAgent)) os = "iOS";
-  else if (/Android/i.test(userAgent)) os = "Android";
-  else if (/Mac OS X|Macintosh/i.test(userAgent)) os = "macOS";
-  else if (/Linux/i.test(userAgent)) os = "Linux";
-
-  return `${browser} on ${os}`;
-};
 
 const createUserSession = async (user, req) => {
   const sessionId = crypto.randomUUID();
@@ -94,7 +81,8 @@ const generateToken = (id, sid) => {
 
 // Centralized logic moved to userUtils.js
 const register = async (req, res, next) => {
-  const { firstName, lastName, name, email, password } = req.body;
+  const { firstName, lastName, name, password } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   try {
     const userExists = await User.findOne({ where: { email } });
@@ -146,7 +134,8 @@ const register = async (req, res, next) => {
 };
 
 const login = async (req, res, next) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   try {
     const user = await User.findOne({ where: { email } });
@@ -254,19 +243,8 @@ const googleLogin = async (req, res, next) => {
 
     const uid = decodedToken.uid;
     const email = decodedToken.email;
-    const name = decodedToken.name || email.split("@")[0];
-    let firstName = decodedToken.given_name || decodedToken.name?.split(" ")[0] || "";
-    let lastName =
-      decodedToken.family_name || decodedToken.name?.split(" ").slice(1).join(" ") || "";
+    const { firstName, lastName, fullName } = resolveGoogleProfileNames(decodedToken);
     const avatar_url = decodedToken.picture || null;
-
-    // Fallback if given_name and family_name are missing
-    if (!firstName && !lastName && name) {
-      const nameParts = name.trim().split(/\s+/);
-      firstName = nameParts[0] || "";
-      lastName = nameParts.slice(1).join(" ") || "";
-    }
-    const fullName = formatFullName(firstName, lastName);
 
     let user = await User.findOne({ where: { email } });
     let isNewUser = false;
@@ -287,23 +265,26 @@ const googleLogin = async (req, res, next) => {
         return forwardError(next, res, new ForbiddenError("Account suspended"));
       }
 
-      let changed = false;
+      let nameChanged = false;
+      let avatarChanged = false;
 
-      if (!user.firstName && firstName) {
+      if (!user.firstName?.trim() && firstName) {
         user.firstName = firstName;
-        changed = true;
+        nameChanged = true;
       }
-      if (!user.lastName && lastName) {
+      if (!user.lastName?.trim() && lastName) {
         user.lastName = lastName;
-        changed = true;
+        nameChanged = true;
       }
       if (!user.avatar_url && avatar_url) {
         user.avatar_url = avatar_url;
-        changed = true;
+        avatarChanged = true;
       }
 
-      if (changed) {
-        user.name = formatFullName(user.firstName, user.lastName);
+      if (nameChanged || avatarChanged) {
+        if (nameChanged) {
+          user.name = formatFullName(user.firstName, user.lastName);
+        }
         await user.save();
       }
     }
@@ -368,7 +349,7 @@ const googleLogin = async (req, res, next) => {
 };
 
 const forgotPassword = async (req, res, next) => {
-  const { email } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   // Identical response whether or not the account exists (prevents user enumeration)
   const genericResponse = {
@@ -507,18 +488,79 @@ const resetPassword = async (req, res, next) => {
   }
 };
 
-const getSessions = async (req, res) => {
+const formatSession = (session, currentSessionId) => ({
+  id: session.id,
+  deviceLabel: session.deviceLabel || "Unknown device",
+  alias: session.alias ?? null,
+  createdAt: session.createdAt,
+  lastActiveAt: session.lastActiveAt || session.createdAt,
+  isCurrent: Boolean(currentSessionId && session.id === currentSessionId),
+});
+
+const getSessions = async (req, res, next) => {
+  const activeSince = req.query?.activeSince;
+  const hasActiveSince = activeSince !== undefined;
+
+  let cutoff = null;
+
+  if (hasActiveSince) {
+    const isoPattern =
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+    const match = typeof activeSince === "string" ? activeSince.match(isoPattern) : null;
+
+    if (!match) {
+      return forwardError(
+        next,
+        res,
+        new BadRequestError("activeSince must be a valid ISO 8601 timestamp with timezone"),
+      );
+    }
+
+    const [, year, month, day, hour, minute, second, , timezone, , offsetHour, offsetMinute] =
+      match;
+
+    const y = Number(year);
+    const m = Number(month);
+    const d = Number(day);
+    const h = Number(hour);
+    const min = Number(minute);
+    const sec = Number(second);
+
+    const isLeapYear = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+
+    const validDate =
+      m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth && h <= 23 && min <= 59 && sec <= 59;
+
+    const validOffset =
+      timezone === "Z" ||
+      (Number(offsetHour) <= 14 &&
+        Number(offsetMinute) <= 59 &&
+        (Number(offsetHour) !== 14 || Number(offsetMinute) === 0));
+
+    cutoff = Date.parse(activeSince);
+
+    if (!validDate || !validOffset || !Number.isFinite(cutoff)) {
+      return forwardError(
+        next,
+        res,
+        new BadRequestError("activeSince must be a valid ISO 8601 timestamp with timezone"),
+      );
+    }
+  }
+
   const sessions = Array.isArray(req.user?.sessions) ? req.user.sessions : [];
 
   const activeSessions = sessions
     .filter((session) => session && !session.revokedAt)
-    .map((session) => ({
-      id: session.id,
-      deviceLabel: session.deviceLabel || "Unknown device",
-      createdAt: session.createdAt,
-      lastActiveAt: session.lastActiveAt || session.createdAt,
-      isCurrent: Boolean(req.sessionId && session.id === req.sessionId),
-    }))
+    .map((session) => formatSession(session, req.sessionId))
+    .filter((session) => {
+      if (!hasActiveSince) return true;
+
+      const activityTime = new Date(session.lastActiveAt).getTime();
+      return Number.isFinite(activityTime) && activityTime >= cutoff;
+    })
     .sort((a, b) => new Date(b.lastActiveAt || 0) - new Date(a.lastActiveAt || 0));
 
   return res.status(200).json({ sessions: activeSessions });
@@ -564,4 +606,79 @@ const revokeSession = async (req, res, next) => {
     );
   }
 };
-export { register, login, googleLogin, forgotPassword, resetPassword, getSessions, revokeSession };
+
+const updateSessionAlias = async (req, res, next) => {
+  const { sessionId } = req.params;
+  const rawAlias = req.body?.alias;
+
+  if (rawAlias === undefined) {
+    return forwardError(next, res, new BadRequestError("Alias is required"));
+  }
+
+  if (rawAlias !== null && typeof rawAlias !== "string") {
+    return forwardError(next, res, new BadRequestError("Alias must be a string or null"));
+  }
+
+  const normalizedAlias = rawAlias === null ? null : rawAlias.trim();
+
+  if (normalizedAlias !== null && normalizedAlias.length === 0) {
+    return forwardError(next, res, new BadRequestError("Alias cannot be empty"));
+  }
+
+  if (normalizedAlias !== null && normalizedAlias.length > 50) {
+    return forwardError(next, res, new BadRequestError("Alias must be 50 characters or fewer"));
+  }
+
+  try {
+    const sessions = Array.isArray(req.user?.sessions) ? req.user.sessions : [];
+    const targetIndex = sessions.findIndex(
+      (session) => session && session.id === sessionId && !session.revokedAt,
+    );
+
+    if (targetIndex === -1) {
+      return forwardError(next, res, new NotFoundError("Session not found"));
+    }
+
+    const updatedSession = {
+      ...sessions[targetIndex],
+      alias: normalizedAlias,
+    };
+
+    const updatedSessions = sessions.map((session, idx) =>
+      idx === targetIndex ? updatedSession : session,
+    );
+
+    req.user.sessions = updatedSessions;
+    await req.user.save({ fields: ["sessions"] });
+
+    return res.status(200).json({
+      message: "Session alias updated successfully",
+      session: formatSession(updatedSession, req.sessionId),
+    });
+  } catch (error) {
+    log.error({ err: error }, "Update session alias error");
+    return forwardError(
+      next,
+      res,
+      new AppError(
+        "Internal Server Error",
+        500,
+        "INTERNAL_SERVER_ERROR",
+        [],
+        error?.message || "Failed to update session alias",
+      ),
+      error,
+    );
+  }
+};
+
+export {
+  register,
+  login,
+  googleLogin,
+  forgotPassword,
+  resetPassword,
+  getSessions,
+  revokeSession,
+  updateSessionAlias,
+};

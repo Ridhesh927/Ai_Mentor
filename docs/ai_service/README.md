@@ -3,6 +3,7 @@
 FastAPI and Python · port 8000 · [local commands](../../ai_service/README.md)
 
 - [Api reference](api-reference.md)
+- \- \[Error conventions](error-conventions.md)
 - [Authentication](authentication.md)
 - [Code explanation](code-explanation.md)
 - [Configuration](configuration.md)

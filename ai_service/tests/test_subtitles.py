@@ -1,7 +1,9 @@
+import os
 import subprocess
 
 import pytest
 
+from backend import subtitles as public_subtitles
 from backend.subtitles import (
     MediaProbeError,
     MediaProbeTimeoutError,
@@ -9,7 +11,9 @@ from backend.subtitles import (
     chunk_script,
     get_audio_duration,
     write_subtitles,
+    _fmt,
 )
+from backend.utils import subtitles as utils_subtitles
 
 
 def test_chunk_script_normalizes_whitespace_and_limits_words():
@@ -101,10 +105,17 @@ def test_get_audio_duration_custom_timeout(monkeypatch):
     assert calls[0][1]["timeout"] == 3.5
 
 
-def test_write_subtitles_creates_valid_vtt_and_srt(monkeypatch, tmp_path):
-    monkeypatch.setattr("backend.subtitles.get_audio_duration", lambda _: 20.0)
+@pytest.mark.parametrize(
+    "writer_module",
+    [public_subtitles, utils_subtitles],
+    ids=["public-entry-point", "utility-entry-point"],
+)
+def test_write_subtitles_creates_valid_vtt_and_srt(monkeypatch, tmp_path, writer_module):
+    monkeypatch.setattr(writer_module, "get_audio_duration", lambda _: 20.0)
     out_base = str(tmp_path / "lesson")
-    vtt_path, srt_path = write_subtitles("one two. three four.", "audio.mp3", out_base)
+    vtt_path, srt_path = writer_module.write_subtitles(
+        "one two. three four.", "audio.mp3", out_base
+    )
     vtt = (tmp_path / "lesson.vtt").read_text(encoding="utf-8")
     srt = (tmp_path / "lesson.srt").read_text(encoding="utf-8")
     assert vtt_path.endswith("lesson.vtt")
@@ -114,6 +125,104 @@ def test_write_subtitles_creates_valid_vtt_and_srt(monkeypatch, tmp_path):
     assert "00:00:10.000 --> 00:00:20.000" in vtt
     assert "1\n00:00:00,000 --> 00:00:10,000" in srt
     assert "2\n00:00:10,000 --> 00:00:20,000" in srt
+
+
+@pytest.mark.parametrize(
+    "seconds, expected_vtt, expected_srt",
+    [
+        (59.9994, "00:00:59.999", "00:00:59,999"),
+        (59.9996, "00:01:00.000", "00:01:00,000"),
+        (60.0, "00:01:00.000", "00:01:00,000"),
+        (60.0004, "00:01:00.000", "00:01:00,000"),
+        (3599.9994, "00:59:59.999", "00:59:59,999"),
+        (3599.9996, "01:00:00.000", "01:00:00,000"),
+        (3600.0, "01:00:00.000", "01:00:00,000"),
+        (3600.0004, "01:00:00.000", "01:00:00,000"),
+    ],
+)
+def test_timestamp_rounding_boundaries(seconds, expected_vtt, expected_srt):
+    assert _fmt(seconds, ".") == expected_vtt
+    assert _fmt(seconds, ",") == expected_srt
+
+
+@pytest.mark.parametrize(
+    "writer_module",
+    [public_subtitles, utils_subtitles],
+    ids=["public-entry-point", "utility-entry-point"],
+)
+@pytest.mark.parametrize("has_previous_pair", [False, True])
+def test_second_subtitle_write_failure_preserves_previous_pair(
+    monkeypatch, tmp_path, writer_module, has_previous_pair
+):
+    out_base = str(tmp_path / "lesson")
+    vtt_path = tmp_path / "lesson.vtt"
+    srt_path = tmp_path / "lesson.srt"
+    if has_previous_pair:
+        vtt_path.write_text("previous vtt", encoding="utf-8")
+        srt_path.write_text("previous srt", encoding="utf-8")
+
+    monkeypatch.setattr(writer_module, "get_audio_duration", lambda _: 20.0)
+    real_open = open
+
+    def fail_srt_write(path, *args, **kwargs):
+        if str(path).endswith(".srt.tmp"):
+            raise OSError("simulated SRT write failure")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", fail_srt_write)
+
+    with pytest.raises(OSError, match="simulated SRT write failure"):
+        writer_module.write_subtitles("new lesson", "audio.mp3", out_base)
+
+    if has_previous_pair:
+        assert vtt_path.read_text(encoding="utf-8") == "previous vtt"
+        assert srt_path.read_text(encoding="utf-8") == "previous srt"
+    else:
+        assert not vtt_path.exists()
+        assert not srt_path.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        path.name for path in (vtt_path, srt_path) if path.exists()
+    )
+
+
+@pytest.mark.parametrize(
+    "writer_module",
+    [public_subtitles, utils_subtitles],
+    ids=["public-entry-point", "utility-entry-point"],
+)
+@pytest.mark.parametrize("has_previous_pair", [False, True])
+def test_second_subtitle_replacement_failure_rolls_back_pair(
+    monkeypatch, tmp_path, writer_module, has_previous_pair
+):
+    out_base = str(tmp_path / "lesson")
+    vtt_path = tmp_path / "lesson.vtt"
+    srt_path = tmp_path / "lesson.srt"
+    if has_previous_pair:
+        vtt_path.write_text("previous vtt", encoding="utf-8")
+        srt_path.write_text("previous srt", encoding="utf-8")
+
+    monkeypatch.setattr(writer_module, "get_audio_duration", lambda _: 20.0)
+    real_replace = os.replace
+
+    def fail_srt_replacement(source, destination):
+        if str(destination) == str(srt_path):
+            raise OSError("simulated SRT replacement failure")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(os, "replace", fail_srt_replacement)
+
+    with pytest.raises(OSError, match="simulated SRT replacement failure"):
+        writer_module.write_subtitles("new lesson", "audio.mp3", out_base)
+
+    if has_previous_pair:
+        assert vtt_path.read_text(encoding="utf-8") == "previous vtt"
+        assert srt_path.read_text(encoding="utf-8") == "previous srt"
+    else:
+        assert not vtt_path.exists()
+        assert not srt_path.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        path.name for path in (vtt_path, srt_path) if path.exists()
+    )
 
 
 def test_build_cues_uses_word_boundary_timestamps():
@@ -186,9 +295,7 @@ def test_build_cues_falls_back_when_metadata_is_missing():
 
 
 def test_build_cues_falls_back_for_empty_timing_events():
-    assert build_cues("Hello there.", 5.0, []) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, []) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_rejects_malformed_word_event():
@@ -200,9 +307,7 @@ def test_build_cues_rejects_malformed_word_event():
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_clips_events_to_audio_duration():
@@ -214,9 +319,7 @@ def test_build_cues_clips_events_to_audio_duration():
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello", 4.0, events) == [
-        (3.5, 4.0, "Hello")
-    ]
+    assert build_cues("Hello", 4.0, events) == [(3.5, 4.0, "Hello")]
 
 
 def test_build_cues_respects_maximum_12_words_per_cue():
@@ -238,9 +341,7 @@ def test_build_cues_respects_maximum_12_words_per_cue():
     assert len(cues[1][2].split()) == 1
 
 
-def test_timed_vtt_and_srt_use_identical_cue_timestamps(
-    monkeypatch, tmp_path
-):
+def test_timed_vtt_and_srt_use_identical_cue_timestamps(monkeypatch, tmp_path):
     events = [
         {
             "type": "WordBoundary",
@@ -288,9 +389,7 @@ def test_timed_vtt_and_srt_use_identical_cue_timestamps(
         (0, 0),
     ],
 )
-def test_build_cues_falls_back_for_invalid_numeric_timing(
-    offset, event_duration
-):
+def test_build_cues_falls_back_for_invalid_numeric_timing(offset, event_duration):
     events = [
         {
             "type": "WordBoundary",
@@ -299,9 +398,7 @@ def test_build_cues_falls_back_for_invalid_numeric_timing(
             "text": "Hello",
         }
     ]
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_build_cues_falls_back_when_all_events_start_after_audio():
@@ -314,9 +411,7 @@ def test_build_cues_falls_back_when_all_events_start_after_audio():
         }
     ]
 
-    assert build_cues("Hello there.", 5.0, events) == [
-        (0.0, 5.0, "Hello there.")
-    ]
+    assert build_cues("Hello there.", 5.0, events) == [(0.0, 5.0, "Hello there.")]
 
 
 def test_partial_timing_stream_keeps_the_entire_script():

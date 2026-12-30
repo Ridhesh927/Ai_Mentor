@@ -250,6 +250,13 @@
     }
   },
   "analytics": {
+    "export_report": "Exporter le rapport",
+    "export_preparing": "Pr?paration du rapport pour l'impression...",
+    "export_error": "Impossible d'ouvrir la fen?tre d'impression. Veuillez r?essayer.",
+    "report_title": "Rapport d'analyse de l'apprentissage",
+    "report_student": "?tudiant",
+    "report_date_range": "P?riode",
+    "report_created": "Cr?? le",
     "title": "Analytique",
     "subtitle": "Suivez vos progrès d'apprentissage",
     "loading": "Chargement des analyses...",
@@ -285,7 +292,8 @@
     "from": "Du",
     "to": "Au",
     "welcome_back_user": "Bon retour, {{name}} !",
-    "analytics_subtitle": "Voici vos progrès d'apprentissage et vos tâches à venir",
+    "analytics_subtitle": "Suivez vos progrès, analysez vos performances et continuez à atteindre vos objectifs.",
+    "learner_fallback": "Apprenant",
     "vs_previous_period": "par rapport à la période précédente",
     "units": {
       "day_one": "{{count}} Jour",
@@ -372,6 +380,12 @@
       "status_header": "Statut",
       "count_header": "Cours",
       "percentage_header": "Pourcentage"
+    },
+    "course_progress": {
+      "title": "Progression des cours",
+      "empty_state_message": "Inscrivez-vous à un cours pour voir votre progression",
+      "lessons_completed": "{{completed}} / {{total}} leçons",
+      "progress_aria": "Progression de {{title}} : {{progress}}%"
     }
   },
   "discussions": {

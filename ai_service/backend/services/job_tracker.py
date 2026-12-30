@@ -11,6 +11,7 @@ import time
 from typing import Any
 from cachetools import TTLCache
 
+from backend import config
 from backend.schemas.lessons import LessonRequest
 
 # Shared state
@@ -18,6 +19,7 @@ active_jobs: set[str] = set()
 job_lock = threading.Lock()
 shutdown_failed_jobs: set[str] = set()
 shutting_down: bool = False
+
 
 class JobStatusCache(TTLCache):
     """Keep active job statuses available while applying TTL to terminal jobs."""
@@ -61,10 +63,19 @@ job_status: JobStatusCache = JobStatusCache(maxsize=1000, ttl=3600)
 generation_cache: TTLCache = TTLCache(maxsize=1000, ttl=3600)
 
 
-def compute_cache_key(data: LessonRequest) -> str:
-    """Compute a canonical SHA-256 hash for identical lesson generation parameters."""
+def compute_cache_key(data: LessonRequest, revision: str | None = None) -> str:
+    """Compute a canonical SHA-256 hash for identical lesson generation parameters.
+
+    Includes ``generation_revision`` (defaults to ``config.LESSON_CACHE_REVISION``,
+    which defaults to ``"1"``). Bump the revision whenever lesson prompts, models,
+    or generation settings change so previously cached entries become misses.
+    Avoid timestamps or per-request randomness.
+    """
+    raw_revision = config.LESSON_CACHE_REVISION if revision is None else revision
+    cache_revision = str(raw_revision).strip() or config.DEFAULT_LESSON_CACHE_REVISION
     cache_data = json.dumps(
         {
+            "generation_revision": cache_revision,
             "course": data.course,
             "topic": data.topic,
             "celebrity": data.celebrity,
@@ -74,9 +85,7 @@ def compute_cache_key(data: LessonRequest) -> str:
             "speech_rate": data.speech_rate,
             "speech_pitch": data.speech_pitch,
             "preferences": (
-                data.preferences.model_dump(exclude_none=True)
-                if data.preferences
-                else {}
+                data.preferences.model_dump(exclude_none=True) if data.preferences else {}
             ),
         },
         sort_keys=True,
@@ -88,11 +97,26 @@ def compute_cache_key(data: LessonRequest) -> str:
 
 def compute_base_filename(topic: str, force: bool = False) -> str:
     """Generate a clean, timestamped base filename for artifacts."""
-    topic_clean = re.sub(r"[^\w\s-]", "", topic).strip().replace(" ", "_")
-    topic_clean = topic_clean[:81]
+    normalized_whitespace = re.sub(r"\s+", "_", (topic or "").strip())
+    topic_clean = re.sub(r"[^\w-]", "", normalized_whitespace)
+    topic_clean = topic_clean[:81].strip("_-")
+    if not topic_clean:
+        topic_clean = "topic"
+
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     unique_suffix = uuid.uuid4().hex[:8]
-    return f"{topic_clean}_{timestamp}_{unique_suffix}"
+
+    filename_suffix = f"_{timestamp}_{unique_suffix}"
+
+    max_extension_bytes = max(
+        len(ext.encode("utf-8")) for ext in (".txt", ".mp3", ".mp4", ".vtt", ".srt")
+    )
+
+    topic_budget = 255 - len(filename_suffix.encode("utf-8")) - max_extension_bytes
+
+    topic_clean = topic_clean.encode("utf-8")[:topic_budget].decode("utf-8", errors="ignore")
+
+    return f"{topic_clean}{filename_suffix}"
 
 
 def remove_failed_generation_cache(base_filename: str) -> None:
@@ -110,9 +134,7 @@ def queue_job(base_filename: str, cache_key: str | None = None, force: bool = Fa
     status = {
         "status": "queued",
         "meta": {
-            "timestamps": {
-                "queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()
-            }
+            "timestamps": {"queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
         },
     }
     job_status.set_active(base_filename, status)
@@ -145,11 +167,20 @@ def init_job_processing(base_filename: str) -> None:
     if "timestamps" not in status["meta"]:
         status["meta"]["timestamps"] = {}
 
-    status["meta"]["timestamps"]["started_at"] = (
-        datetime.datetime.now(datetime.timezone.utc).isoformat()
-    )
+    status["meta"]["timestamps"]["started_at"] = datetime.datetime.now(
+        datetime.timezone.utc
+    ).isoformat()
 
     job_status.set_active(base_filename, status)
+
+
+def update_job_stage(base_filename: str, stage: str) -> None:
+    """Update the current generation stage for a job."""
+    if base_filename not in job_status:
+        return
+
+    job_status[base_filename]["status"] = "processing"
+    job_status[base_filename]["stage"] = stage
 
 
 def mark_job_failed(
@@ -194,6 +225,7 @@ def mark_job_failed(
     finally:
         remove_failed_generation_cache(base_filename)
 
+
 def mark_job_ready(
     base_filename: str,
     cloudinary_url: str | None,
@@ -222,9 +254,7 @@ def mark_job_ready(
             for key, val in meta_info.items():
                 meta[key] = val
 
-            timestamps["completed_at"] = datetime.datetime.now(
-                datetime.timezone.utc
-            ).isoformat()
+            timestamps["completed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
             job_status.finish(base_filename)
 
@@ -242,9 +272,7 @@ def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
     if not isinstance(filename, str) or not re.fullmatch(r"[\w-]+\.txt", filename):
         raise ValueError("Invalid transcript filename")
 
-    transcript_dir = os.path.realpath(
-        os.path.join(base_dir, "outputs", "text")
-    )
+    transcript_dir = os.path.realpath(os.path.join(base_dir, "outputs", "text"))
     file_path = os.path.realpath(os.path.join(transcript_dir, filename))
 
     try:

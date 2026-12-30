@@ -254,6 +254,13 @@
     }
   },
   "analytics": {
+    "export_report": "Export Report",
+    "export_preparing": "Preparing report for printing...",
+    "export_error": "Unable to open the print dialog. Please try again.",
+    "report_title": "Learning Analytics Report",
+    "report_student": "Student",
+    "report_date_range": "Date range",
+    "report_created": "Created on",
     "title": "Analytics",
     "subtitle": "Track your learning progress",
     "loading": "Loading analytics...",
@@ -289,7 +296,8 @@
     "from": "From",
     "to": "To",
     "welcome_back_user": "Welcome back, {{name}}!",
-    "analytics_subtitle": "Here's your learning progress and upcoming tasks",
+    "analytics_subtitle": "Track your progress, analyze your performance and keep achieving your goals.",
+    "learner_fallback": "Learner",
     "vs_previous_period": "vs previous period",
     "units": {
       "day_one": "Day",
@@ -376,6 +384,12 @@
       "status_header": "Status",
       "count_header": "Courses",
       "percentage_header": "Percentage"
+    },
+    "course_progress": {
+      "title": "Course Progress",
+      "empty_state_message": "Enrol in a course to see your progress",
+      "lessons_completed": "{{completed}} / {{total}} lessons",
+      "progress_aria": "{{title}} progress: {{progress}}%"
     }
   },
   "discussions": {

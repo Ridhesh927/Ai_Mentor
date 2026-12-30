@@ -10,9 +10,7 @@ if not os.getenv("PYTEST_CURRENT_TEST"):
 
 def get_cors_allowed_origins() -> list[str]:
     """Read explicit browser origins when creating the application."""
-    configured = os.getenv(
-        "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5174"
-    )
+    configured = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5174")
     origins = []
     for entry in configured.split(","):
         if not entry.strip():
@@ -49,9 +47,8 @@ def get_model_config(name: str, default: str) -> str:
 # Required: Primary AI provider
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = get_model_config("GEMINI_MODEL", "gemini-2.5-flash")
-GEMINI_EXPLAIN_MODEL = get_model_config(
-    "GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash"
-)
+GEMINI_CHAT_MODEL = get_model_config("GEMINI_CHAT_MODEL", GEMINI_MODEL)
+GEMINI_EXPLAIN_MODEL = get_model_config("GEMINI_EXPLAIN_MODEL", "gemini-3.8-flash")
 
 # Internal authentication for backend requests
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY")
@@ -62,33 +59,68 @@ if FFMPEG_TIMEOUT_SECONDS < 1:
     raise ValueError("FFMPEG_TIMEOUT_SECONDS must be positive")
 
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60") or "60")
+CHAT_TIMEOUT_MS = int(os.getenv("CHAT_TIMEOUT_MS", "20000") or "20000")
+if CHAT_TIMEOUT_MS < 1:
+    raise ValueError("CHAT_TIMEOUT_MS must be positive")
 # Grace period for active jobs during service shutdown
 try:
-    JOB_SHUTDOWN_GRACE_PERIOD_SECONDS = float(
-        os.getenv("JOB_SHUTDOWN_GRACE_PERIOD_SECONDS", "30")
-    )
+    JOB_SHUTDOWN_GRACE_PERIOD_SECONDS = float(os.getenv("JOB_SHUTDOWN_GRACE_PERIOD_SECONDS", "30"))
 except ValueError as exc:
     raise ValueError(
         "JOB_SHUTDOWN_GRACE_PERIOD_SECONDS must be a valid non-negative number."
     ) from exc
 
-if (
-    not math.isfinite(JOB_SHUTDOWN_GRACE_PERIOD_SECONDS)
-    or JOB_SHUTDOWN_GRACE_PERIOD_SECONDS < 0
-):
-    raise ValueError(
-        "JOB_SHUTDOWN_GRACE_PERIOD_SECONDS must be a valid non-negative number."
-    )
+if not math.isfinite(JOB_SHUTDOWN_GRACE_PERIOD_SECONDS) or JOB_SHUTDOWN_GRACE_PERIOD_SECONDS < 0:
+    raise ValueError("JOB_SHUTDOWN_GRACE_PERIOD_SECONDS must be a valid non-negative number.")
 
 # Maximum concurrent lesson-generation jobs
 MAX_ACTIVE_LESSON_JOBS = int(os.getenv("MAX_ACTIVE_LESSON_JOBS", "2") or "2")
+MAX_CONCURRENT_AI_CALLS = int(os.getenv("MAX_CONCURRENT_AI_CALLS", "4") or "4")
+if MAX_CONCURRENT_AI_CALLS < 1:
+    raise ValueError("MAX_CONCURRENT_AI_CALLS must be positive")
+
+# Distributed AI request rate limits (shared across AI service instances).
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
+
+AI_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AI_RATE_LIMIT_WINDOW_SECONDS", "60"))
+AI_INTERACTIVE_RATE_LIMIT = int(os.getenv("AI_INTERACTIVE_RATE_LIMIT", "30"))
+AI_LESSON_RATE_LIMIT = int(os.getenv("AI_LESSON_RATE_LIMIT", "5"))
+
+for setting_name, setting_value in (
+    ("AI_RATE_LIMIT_WINDOW_SECONDS", AI_RATE_LIMIT_WINDOW_SECONDS),
+    ("AI_INTERACTIVE_RATE_LIMIT", AI_INTERACTIVE_RATE_LIMIT),
+    ("AI_LESSON_RATE_LIMIT", AI_LESSON_RATE_LIMIT),
+):
+    if setting_value < 1:
+        raise ValueError(f"{setting_name} must be a positive integer.")
+
+if not REDIS_URL:
+    raise ValueError("REDIS_URL must not be empty.")
+
+# Stable generation revision included in lesson cache keys.
+# Defaults to "1". Bump this value whenever lesson prompts, models, or
+# generation settings change so stale cached lessons are not reused.
+# Do not use timestamps or per-request randomness.
+DEFAULT_LESSON_CACHE_REVISION = "1"
+LESSON_CACHE_REVISION = (
+    os.getenv("LESSON_CACHE_REVISION", DEFAULT_LESSON_CACHE_REVISION).strip()
+    or DEFAULT_LESSON_CACHE_REVISION
+)
+
+# Suggested Retry-After delay (in seconds) for active job status polling
+try:
+    JOB_STATUS_RETRY_AFTER_SECONDS = int(
+        os.getenv("JOB_STATUS_RETRY_AFTER_SECONDS", "5").strip() or "5"
+    )
+except ValueError as exc:
+    raise ValueError("JOB_STATUS_RETRY_AFTER_SECONDS must be a positive integer.") from exc
+if JOB_STATUS_RETRY_AFTER_SECONDS < 1:
+    raise ValueError("JOB_STATUS_RETRY_AFTER_SECONDS must be a positive integer.")
 
 # Optional: Fallback AI provider
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = get_model_config("GROQ_MODEL", "llama-3.3-70b-versatile")
-GROQ_EXPLAIN_MODEL = get_model_config(
-    "GROQ_EXPLAIN_MODEL", "openai/gpt-oss-120b"
-)
+GROQ_EXPLAIN_MODEL = get_model_config("GROQ_EXPLAIN_MODEL", "openai/gpt-oss-120b")
 
 # Optional: Cloudinary storage
 CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME")
@@ -102,17 +134,18 @@ DID_SOURCE_URL = os.getenv("DID_SOURCE_URL")
 # Maximum avatar video download size in bytes (defaults to 100 MB).
 # Limits incoming D-ID avatar video downloads to prevent memory exhaustion and disk overflow.
 MAX_AVATAR_DOWNLOAD_BYTES = int(
-    os.getenv("MAX_AVATAR_DOWNLOAD_BYTES", str(100 * 1024 * 1024))
-    or str(100 * 1024 * 1024)
+    os.getenv("MAX_AVATAR_DOWNLOAD_BYTES", str(100 * 1024 * 1024)) or str(100 * 1024 * 1024)
 )
 
 GROQ_ENABLED = bool(GROQ_API_KEY)
 
-CLOUDINARY_ENABLED = all([
-    CLOUDINARY_CLOUD_NAME,
-    CLOUDINARY_API_KEY,
-    CLOUDINARY_API_SECRET,
-])
+CLOUDINARY_ENABLED = all(
+    [
+        CLOUDINARY_CLOUD_NAME,
+        CLOUDINARY_API_KEY,
+        CLOUDINARY_API_SECRET,
+    ]
+)
 
 # Optional: RAG settings
 RAG_ENABLED = os.getenv("RAG_ENABLED", "false").strip().lower() in ("true", "1", "yes")
@@ -141,10 +174,7 @@ def validate_rag_service_key():
     if RAG_ENABLED:
         service_key = (AI_SERVICE_KEY or "").strip()
 
-        if (
-            not service_key
-            or service_key.lower() == "your_internal_ai_service_key"
-        ):
+        if not service_key or service_key.lower() == "your_internal_ai_service_key":
             raise ValueError(
                 "AI_SERVICE_KEY must be configured with a valid, "
                 "non-placeholder value when RAG_ENABLED is true."
@@ -176,7 +206,9 @@ def validate_config():
         if RAG_EMBEDDING_DIMENSIONS <= 0:
             raise ValueError("RAG_EMBEDDING_DIMENSIONS must be greater than 0")
         if RAG_EMBEDDING_DIMENSIONS > 2000:
-            raise ValueError("RAG_EMBEDDING_DIMENSIONS exceeds pgvector limit of 2000 for HNSW index")
+            raise ValueError(
+                "RAG_EMBEDDING_DIMENSIONS exceeds pgvector limit of 2000 for HNSW index"
+            )
         if RAG_EMBEDDING_BATCH_SIZE <= 0:
             raise ValueError("RAG_EMBEDDING_BATCH_SIZE must be greater than 0")
 

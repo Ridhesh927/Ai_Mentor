@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 
 const positiveIntId = (fieldName = "ID") =>
   z
@@ -22,7 +22,8 @@ export const generateVideoSchema = z.object({
   courseId: positiveIntId("Course ID"),
   lessonId: positiveIntId("Lesson ID"),
   celebrity: z.string().trim().min(1, "Celebrity name is required"),
-  voice_id: z.string().trim().optional(),
+  language: z.string().trim().min(1, "Language must not be empty").max(50).optional(),
+  voice_id: z.string().trim().min(1, "Voice ID must not be empty").optional(),
   speech_rate: z.string().trim().optional(),
   speech_pitch: z.string().trim().optional(),
 });
@@ -42,6 +43,18 @@ export const explainCodeSchema = z.object({
   code: z.string().trim().min(1, "Code is required").max(20000),
   language: z.string().trim().min(1, "Programming language is required").max(50),
   mode: z.enum(["explain", "debug", "optimize"]),
+});
+
+export const generateQuizSchema = z.object({
+  courseId: z.coerce.number().int().positive(),
+  lessonId: z.coerce.number().int().positive(),
+});
+
+export const submitQuizSchema = z.object({
+  answers: z
+    .array(z.union([z.number().int().min(0).max(3), z.null()]))
+    .min(1)
+    .max(20),
 });
 
 export const chunkTextSchema = z.object({

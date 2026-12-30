@@ -60,6 +60,26 @@ def test_config_custom_llm_timeout(monkeypatch):
     assert config.LLM_TIMEOUT_SECONDS == 45
 
 
+def test_config_lesson_cache_revision_default(monkeypatch):
+    monkeypatch.delenv("LESSON_CACHE_REVISION", raising=False)
+    config = import_config(monkeypatch)
+    assert config.DEFAULT_LESSON_CACHE_REVISION == "1"
+    assert config.LESSON_CACHE_REVISION == "1"
+
+
+def test_config_lesson_cache_revision_custom_value(monkeypatch):
+    monkeypatch.setenv("LESSON_CACHE_REVISION", "  2  ")
+    config = import_config(monkeypatch)
+    assert config.LESSON_CACHE_REVISION == "2"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t"])
+def test_config_lesson_cache_revision_empty_falls_back_to_default(monkeypatch, value):
+    monkeypatch.setenv("LESSON_CACHE_REVISION", value)
+    config = import_config(monkeypatch)
+    assert config.LESSON_CACHE_REVISION == "1"
+
+
 def test_get_model_config_uses_default_when_environment_value_is_unset(monkeypatch):
     config = import_config(monkeypatch)
     monkeypatch.delenv("TEST_MODEL", raising=False)
@@ -75,9 +95,7 @@ def test_get_model_config_accepts_custom_environment_value(monkeypatch):
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\t"])
-def test_get_model_config_uses_default_for_empty_or_whitespace_values(
-    monkeypatch, value
-):
+def test_get_model_config_uses_default_for_empty_or_whitespace_values(monkeypatch, value):
     config = import_config(monkeypatch)
     monkeypatch.setenv("TEST_MODEL", value)
 
@@ -194,9 +212,7 @@ def test_rag_validation_rules(monkeypatch, env_vars, expected_match):
         "YOUR_INTERNAL_AI_SERVICE_KEY",
     ],
 )
-def test_rag_rejects_missing_or_placeholder_service_key(
-    monkeypatch, service_key
-):
+def test_rag_rejects_missing_or_placeholder_service_key(monkeypatch, service_key):
     monkeypatch.setenv("RAG_ENABLED", "true")
     config = import_config(monkeypatch)
     config.AI_SERVICE_KEY = service_key
@@ -214,3 +230,43 @@ def test_rag_accepts_configured_service_key(monkeypatch):
     config.GEMINI_API_KEY = "test"
 
     assert config.validate_config() is None
+
+
+def test_rate_limit_config_defaults(monkeypatch):
+    monkeypatch.setenv("AI_RATE_LIMIT_WINDOW_SECONDS", "60")
+    monkeypatch.setenv("AI_INTERACTIVE_RATE_LIMIT", "30")
+    monkeypatch.setenv("AI_LESSON_RATE_LIMIT", "5")
+
+    config = import_config(monkeypatch)
+
+    assert config.AI_RATE_LIMIT_WINDOW_SECONDS == 60
+    assert config.AI_INTERACTIVE_RATE_LIMIT == 30
+    assert config.AI_LESSON_RATE_LIMIT == 5
+
+
+def test_rate_limit_config_accepts_custom_values(monkeypatch):
+    monkeypatch.setenv("AI_RATE_LIMIT_WINDOW_SECONDS", "120")
+    monkeypatch.setenv("AI_INTERACTIVE_RATE_LIMIT", "40")
+    monkeypatch.setenv("AI_LESSON_RATE_LIMIT", "8")
+
+    config = import_config(monkeypatch)
+
+    assert config.AI_RATE_LIMIT_WINDOW_SECONDS == 120
+    assert config.AI_INTERACTIVE_RATE_LIMIT == 40
+    assert config.AI_LESSON_RATE_LIMIT == 8
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "AI_RATE_LIMIT_WINDOW_SECONDS",
+        "AI_INTERACTIVE_RATE_LIMIT",
+        "AI_LESSON_RATE_LIMIT",
+    ],
+)
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_rate_limit_config_rejects_non_positive_values(monkeypatch, setting, value):
+    monkeypatch.setenv(setting, value)
+
+    with pytest.raises(ValueError, match=setting):
+        import_config(monkeypatch)

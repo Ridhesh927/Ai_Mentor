@@ -1,6 +1,9 @@
 import math
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 from typing import Any
 
 # Default timeout in seconds for ffprobe calls so corrupted files cannot hang the pipeline
@@ -112,7 +115,7 @@ def chunk_script(text: str, max_words: int = MAX_WORDS_PER_CUE) -> list[str]:
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         words = sentence.split()
         for i in range(0, len(words), max_words):
-            chunks.append(" ".join(words[i:i + max_words]))
+            chunks.append(" ".join(words[i : i + max_words]))
     return chunks
 
 
@@ -173,8 +176,7 @@ def _word_events_to_cues(
         return None
 
     word_events = [
-        event for event in events
-        if isinstance(event, dict) and event.get("type") == "WordBoundary"
+        event for event in events if isinstance(event, dict) and event.get("type") == "WordBoundary"
     ]
 
     if not word_events:
@@ -235,11 +237,13 @@ def _word_events_to_cues(
 
         cue_text = _join_event_text([item[2] for item in group])
         if cue_text:
-            cues.append((
-                group[0][0],
-                max(item[1] for item in group),
-                cue_text,
-            ))
+            cues.append(
+                (
+                    group[0][0],
+                    max(item[1] for item in group),
+                    cue_text,
+                )
+            )
 
         group = []
         group_words = 0
@@ -318,6 +322,76 @@ def _fmt(seconds: float, sep: str) -> str:
     return f"{h:02}:{m:02}:{s:02}{sep}{ms:03}"
 
 
+def _create_temp_path(destination: str, suffix: str) -> str:
+    directory = os.path.dirname(os.path.abspath(destination))
+    name, _ = os.path.splitext(os.path.basename(destination))
+    descriptor, path = tempfile.mkstemp(
+        prefix=f".{name}.",
+        suffix=suffix,
+        dir=directory,
+    )
+    os.close(descriptor)
+    return path
+
+
+def _escape_vtt_text(text: str) -> str:
+    """Escape literal WebVTT cue text so tags and entities render verbatim."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _write_subtitle_pair(
+    vtt_path: str,
+    vtt_content: str,
+    srt_path: str,
+    srt_content: str,
+) -> None:
+    staged_paths = []
+    vtt_backup = None
+    vtt_replaced = False
+
+    try:
+        vtt_temp = _create_temp_path(vtt_path, ".vtt.tmp")
+        staged_paths.append(vtt_temp)
+        with open(vtt_temp, "w", encoding="utf-8") as file:
+            file.write(vtt_content)
+
+        srt_temp = _create_temp_path(srt_path, ".srt.tmp")
+        staged_paths.append(srt_temp)
+        with open(srt_temp, "w", encoding="utf-8") as file:
+            file.write(srt_content)
+
+        if os.path.exists(vtt_path):
+            vtt_backup = _create_temp_path(vtt_path, ".vtt.backup")
+            staged_paths.append(vtt_backup)
+            shutil.copy2(vtt_path, vtt_backup)
+
+        os.replace(vtt_temp, vtt_path)
+        vtt_replaced = True
+        staged_paths.remove(vtt_temp)
+
+        os.replace(srt_temp, srt_path)
+        staged_paths.remove(srt_temp)
+    except Exception:
+        if vtt_replaced:
+            try:
+                if vtt_backup is None:
+                    os.unlink(vtt_path)
+                else:
+                    os.replace(vtt_backup, vtt_path)
+                    staged_paths.remove(vtt_backup)
+            except OSError as rollback_error:
+                raise RuntimeError(
+                    "Subtitle pair write failed and the previous VTT could not be restored."
+                ) from rollback_error
+        raise
+    finally:
+        for path in staged_paths:
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+
+
 def write_subtitles(
     script: str,
     audio_path: str,
@@ -331,20 +405,15 @@ def write_subtitles(
     vtt_path = out_base + ".vtt"
     srt_path = out_base + ".srt"
 
-    with open(vtt_path, "w", encoding="utf-8") as f:
-        f.write("WEBVTT\n\n")
-        for start, end, text in cues:
-            f.write(
-                f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n"
-                f"{text}\n\n"
-            )
+    vtt_content = "WEBVTT\n\n" + "".join(
+        f"{_fmt(start, '.')} --> {_fmt(end, '.')}\n{_escape_vtt_text(text)}\n\n"
+        for start, end, text in cues
+    )
 
-    with open(srt_path, "w", encoding="utf-8") as f:
-        for index, (start, end, text) in enumerate(cues, 1):
-            f.write(
-                f"{index}\n"
-                f"{_fmt(start, ',')} --> {_fmt(end, ',')}\n"
-                f"{text}\n\n"
-            )
+    srt_content = "".join(
+        f"{index}\n{_fmt(start, ',')} --> {_fmt(end, ',')}\n{text}\n\n"
+        for index, (start, end, text) in enumerate(cues, 1)
+    )
+    _write_subtitle_pair(vtt_path, vtt_content, srt_path, srt_content)
 
     return vtt_path, srt_path

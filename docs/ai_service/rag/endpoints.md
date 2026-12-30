@@ -65,9 +65,11 @@ When a rate limit is hit while generating a response, the endpoint returns a fal
 
 ### Status Codes and Errors
 
+For shared FastAPI HTTP error conventions and response examples, see [Error conventions](../error-conventions.md).
+
 - **`200 OK`**: returned for successful responses and for fallback responses. For a fallback, `reply` holds a user-facing message and `error` is set, so clients must check `error` rather than relying on the HTTP status code.
 - **`422 Unprocessable Entity`**: returned when the request fails schema validation (for example, `message` over 4000 chars, `history` over 20 items, or an invalid `role`), per FastAPI's default behavior.
-- **`401` / `403`**: returned when the service key is missing or invalid.
+- **`401 Unauthorized`**: returned when the service key is missing or invalid.
 
 ### Examples
 

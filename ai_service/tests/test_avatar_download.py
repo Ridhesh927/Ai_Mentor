@@ -48,9 +48,7 @@ class FakeStreamingResponse:
 def test_download_avatar_source_success(tmp_path):
     target = tmp_path / "avatar.mp4"
     chunks = [b"chunk1_", b"chunk2_", b"chunk3"]
-    fake_response = FakeStreamingResponse(
-        chunks=chunks, headers={"Content-Length": "20"}
-    )
+    fake_response = FakeStreamingResponse(chunks=chunks, headers={"Content-Length": "20"})
 
     mock_requests = MagicMock()
     mock_requests.get.return_value = fake_response
@@ -74,9 +72,7 @@ def test_download_avatar_source_success(tmp_path):
 # 2. Fast-fail check: aborts immediately if Content-Length header is too large
 def test_download_avatar_source_aborts_on_content_length_header(tmp_path):
     target = tmp_path / "avatar.mp4"
-    fake_response = FakeStreamingResponse(
-        chunks=[b"not_read"], headers={"Content-Length": "500"}
-    )
+    fake_response = FakeStreamingResponse(chunks=[b"not_read"], headers={"Content-Length": "500"})
 
     mock_requests = MagicMock()
     mock_requests.get.return_value = fake_response

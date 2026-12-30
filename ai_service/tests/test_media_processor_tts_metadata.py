@@ -109,7 +109,6 @@ async def test_generate_tts_returns_none_for_malformed_metadata(
     )
 
     output_file = str(tmp_path / "lesson.mp3")
-    metadata_file = output_file + ".word-boundaries.jsonl"
 
     result = await media_processor.generate_tts(
         "Hello there.",

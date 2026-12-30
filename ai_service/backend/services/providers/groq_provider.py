@@ -14,6 +14,7 @@ from backend.config import (
 )
 from backend.services.providers.base import BaseAIProvider, serialize_user_data
 
+
 GROQ_DEFAULT_TEMPERATURE = 0.7
 GROQ_DEFAULT_MAX_TOKENS = 2000
 
@@ -38,6 +39,7 @@ def get_groq_client():
 def generate_groq_content(
     system_instruction: str,
     user_data: dict[str, Any],
+    json_mode: bool = False,
     **kwargs: Any,
 ) -> Any:
     """Generate content with Groq and return the SDK response."""
@@ -46,17 +48,43 @@ def generate_groq_content(
         raise RuntimeError("Groq client is not configured.")
 
     temperature = kwargs.get("temperature")
-    return client.chat.completions.create(
-        model=kwargs.get("model") or GROQ_MODEL,
-        messages=[
+    request_kwargs: dict[str, Any] = {
+        "model": kwargs.get("model") or GROQ_MODEL,
+        "messages": [
             {"role": "system", "content": system_instruction},
             {"role": "user", "content": serialize_user_data(user_data)},
         ],
-        temperature=(
-            GROQ_DEFAULT_TEMPERATURE if temperature is None else temperature
-        ),
-        max_tokens=kwargs.get("max_tokens") or GROQ_DEFAULT_MAX_TOKENS,
-        timeout=kwargs.get("timeout") or LLM_TIMEOUT_SECONDS,
+        "temperature": (GROQ_DEFAULT_TEMPERATURE if temperature is None else temperature),
+        "max_tokens": kwargs.get("max_tokens") or GROQ_DEFAULT_MAX_TOKENS,
+        "timeout": kwargs.get("timeout") or LLM_TIMEOUT_SECONDS,
+    }
+    if json_mode:
+        request_kwargs["response_format"] = {"type": "json_object"}
+
+    return client.chat.completions.create(**request_kwargs)
+
+
+def generate_groq_chat_content(
+    system_instruction: str,
+    contents: list[dict[str, Any]],
+    model: str = GROQ_MODEL,
+    timeout: float = LLM_TIMEOUT_SECONDS,
+):
+    """Generate a chat response with Groq using structured conversation history."""
+    client = get_groq_client()
+    if client is None:
+        raise RuntimeError("Groq client is not configured.")
+
+    messages = [{"role": "system", "content": system_instruction}]
+    for turn in contents:
+        role = "assistant" if turn["role"] == "model" else turn["role"]
+        content = "\n".join(part["text"] for part in turn.get("parts", []))
+        messages.append({"role": role, "content": content})
+
+    return client.chat.completions.create(
+        model=model,
+        messages=messages,
+        timeout=timeout,
     )
 
 

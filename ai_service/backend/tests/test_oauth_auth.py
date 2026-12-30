@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 from pathlib import Path
 
@@ -15,23 +15,29 @@ os.environ.pop("OAUTH_JWKS_URL", None)
 app = FastAPI()
 app.add_middleware(OAuth2Middleware)
 
+
 @app.get("/")
 def health():
     return {"status": "ok"}
+
 
 @app.get("/protected")
 def protected():
     return {"status": "authorized"}
 
+
 client = TestClient(app)
+
 
 def test_root_is_public():
     response = client.get("/")
     assert response.status_code == 200
 
+
 def test_protected_route_fails_closed_without_configuration():
     response = client.get("/protected")
     assert response.status_code == 503
+
 
 def test_protected_route_rejects_missing_token_when_configured(monkeypatch):
     monkeypatch.setenv("OAUTH_ISSUER", "https://issuer.example")
@@ -39,11 +45,15 @@ def test_protected_route_rejects_missing_token_when_configured(monkeypatch):
     monkeypatch.setenv("OAUTH_JWKS_URL", "https://issuer.example/jwks")
     app2 = FastAPI()
     app2.add_middleware(OAuth2Middleware)
+
     @app2.get("/protected")
     def protected2():
         return {"status": "authorized"}
+
     response = TestClient(app2).get("/protected")
     assert response.status_code == 401
+
+
 import time
 from types import SimpleNamespace
 
@@ -88,27 +98,30 @@ def build_jwt_test_app(monkeypatch, scope="ai:access"):
 
     monkeypatch.setattr(oauth_auth, "PyJWKClient", FakeJWKS)
 
-    from fastapi import FastAPI
+    from fastapi import FastAPI, Request
     from fastapi.testclient import TestClient
 
     app = FastAPI()
     app.add_middleware(oauth_auth.OAuth2Middleware)
 
     @app.get("/protected")
-    def protected():
-        return {"status": "authorized"}
+    def protected(request: Request):
+        return {
+            "status": "authorized",
+            "oauth_claims": request.scope.get("state", {}).get("oauth_claims"),
+        }
 
     claims = {
         "iss": "https://issuer.example",
         "aud": "ai-service",
         "exp": int(time.time()) + 300,
         "scope": scope,
+        "client_id": "test-client",
+        "azp": "test-authorized-party",
     }
 
     valid_token = jwt.encode(claims, private_pem, algorithm="RS256")
-    invalid_signature_token = jwt.encode(
-        claims, other_private_pem, algorithm="RS256"
-    )
+    invalid_signature_token = jwt.encode(claims, other_private_pem, algorithm="RS256")
 
     return TestClient(app), valid_token, invalid_signature_token
 
@@ -139,6 +152,7 @@ def test_missing_required_scope_returns_403(monkeypatch):
     )
     assert response.status_code == 403
 
+
 def test_static_files_require_authentication(monkeypatch, tmp_path):
     from fastapi import FastAPI
     from fastapi.staticfiles import StaticFiles
@@ -157,3 +171,18 @@ def test_static_files_require_authentication(monkeypatch, tmp_path):
     response = TestClient(app).get("/video-stream/sample.mp4")
 
     assert response.status_code == 401
+
+
+def test_verified_client_claims_are_exposed_to_downstream_services(monkeypatch):
+    client, token, _ = build_jwt_test_app(monkeypatch)
+
+    response = client.get(
+        "/protected",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["oauth_claims"] == {
+        "client_id": "test-client",
+        "azp": "test-authorized-party",
+    }
