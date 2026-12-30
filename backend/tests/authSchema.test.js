@@ -31,7 +31,10 @@ test("registerSchema accepts registration without a combined name", () => {
 test("registerSchema rejects a supplied blank combined name", () => {
   const result = registerSchema.safeParse({ ...validRegistration, name: "   " });
   assert.equal(result.success, false);
-  assert.equal(result.error.issues.some((issue) => issue.path[0] === "name"), true);
+  assert.equal(
+    result.error.issues.some((issue) => issue.path[0] === "name"),
+    true,
+  );
 });
 
 test("registerSchema rejects invalid names, email, and weak passwords", () => {
