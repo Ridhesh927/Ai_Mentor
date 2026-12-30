@@ -256,8 +256,10 @@ async function baseline() {
 async function main() {
   const command = process.argv[2];
 
-  if (!["up", "down", "status", "baseline"].includes(command)) {
-    throw new Error("Usage: node scripts/migrate.js <up|down|status|baseline>");
+  if (!["up", "down", "status", "baseline", "assignment"].includes(command)) {
+    throw new Error(
+      "Usage: node scripts/migrate.js <up|down|status|baseline|assignment>",
+    );
   }
 
   await connectDB();
@@ -267,12 +269,22 @@ async function main() {
       await ensureOwnershipTable();
       await umzug.up();
       console.log("Migrations completed.");
+    } else if (command === "assignment") {
+      await ensureOwnershipTable();
+
+      await umzug.up({
+        migrations: ["20261229000000-create-assignment-tables.cjs"],
+      });
+
+      console.log("Assignment migrations completed.");
     } else if (command === "down") {
       await ensureOwnershipTable();
 
       const executedMigrations = await umzug.executed();
 
-      const lastMigration = executedMigrations.sort((a, b) => a.name.localeCompare(b.name)).at(-1);
+      const lastMigration = executedMigrations
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .at(-1);
 
       if (!lastMigration) {
         console.log("No migrations to undo.");
@@ -291,6 +303,7 @@ async function main() {
     await sequelize.close();
   }
 }
+
 
 main().catch((error) => {
   console.error("Migration error:", error);

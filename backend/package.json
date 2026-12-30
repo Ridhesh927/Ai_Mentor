@@ -10,6 +10,7 @@
     "seed:courses": "node scripts/seedCourses.js",
     "clear:preferences": "node scripts/clearPreferences.js",
     "db:migrate": "node scripts/migrate.js up",
+    "db:migrate:assignment": "node scripts/migrate.js assignment",
     "db:migrate:undo": "node scripts/migrate.js down",
     "db:migrate:status": "node scripts/migrate.js status",
     "db:migrate:baseline": "node scripts/migrate.js baseline",

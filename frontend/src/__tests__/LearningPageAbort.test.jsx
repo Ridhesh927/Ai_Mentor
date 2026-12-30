@@ -168,24 +168,44 @@ describe("Learning page AI video polling cancellation", () => {
   });
 
   it("stops polling and aborts in-flight requests on unmount", async () => {
-    const { unmount } = await renderPage();
-    selectCelebrity("SRK");
-    await flush();
+  const { unmount } = await renderPage();
+  selectCelebrity("SRK");
+  await flush();
 
-    const generate = generateCallsFor("l1", "srk");
-    expect(generate).toHaveLength(1);
-    expect(statusCallsFor("job-l1-srk").length).toBeGreaterThan(0);
-    expect(generate[0].signal.aborted).toBe(false);
+  const generate = generateCallsFor("l1", "srk");
+  expect(generate).toHaveLength(1);
+  expect(statusCallsFor("job-l1-srk").length).toBeGreaterThan(0);
+  expect(generate[0].signal.aborted).toBe(false);
 
-    unmount();
+  unmount();
+console.warn(
+  "Requests not aborted:",
+  calls
+    .filter(
+      (c) =>
+        c.url !== "/api/courses/1/learning" &&
+        (!c.signal || !c.signal.aborted)
+    )
+    .map((c) => ({
+      url: c.url,
+      hasSignal: Boolean(c.signal),
+      aborted: c.signal?.aborted,
+    }))
+);
 
-    expect(calls.every((c) => c.url === "/api/courses/1/learning" || c.signal.aborted)).toBe(true);
+  expect(
+    calls.every(
+      (c) =>
+        c.url === "/api/courses/1/learning" ||
+        c.signal?.aborted
+    )
+  ).toBe(true);
 
-    const countAtUnmount = calls.length;
-    await flush(60_000);
-    expect(calls.length).toBe(countAtUnmount);
-    expectNoFailureReported();
-  });
+  const countAtUnmount = calls.length;
+  await flush(60_000);
+  expect(calls.length).toBe(countAtUnmount);
+  expectNoFailureReported();
+});
 
   it("aborts a request that is still in flight when the page unmounts", async () => {
     const { unmount } = await renderPage();

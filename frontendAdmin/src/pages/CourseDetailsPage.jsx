@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import CourseStatusDropdown from "../components/CourseStatusDropdown";
 import { useToast } from "../context/ToastContext";
 import { callApi } from "../utils/api";
-
+import AssignmentReviewPanel from "../components/AssignmentReviewPanel";
 export default function CourseDetailsPage({ courseId }) {
   const { showToast } = useToast();
   const [course, setCourse] = useState(null);
@@ -251,6 +251,8 @@ export default function CourseDetailsPage({ courseId }) {
           </p>
         </div>
       )}
+      {/* Assignment Review Panel */}
+<AssignmentReviewPanel courseId={course.id} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { apiFetch as fetch } from "../lib/api";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-
+import AssignmentSection from "../components/learning/AssignmentSection";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getAIVideo } from "../service/aiService";
@@ -1072,7 +1072,10 @@ export default function Learning() {
           transcriptRef={transcriptToggleRef}
           transcriptId={TRANSCRIPT_PANEL_ID}
         />
-        <div className="lw-workspace" data-inspector={isTranscriptOpen && !isTranscriptDrawer}>
+                 <div
+          className="lw-workspace"
+          data-inspector={isTranscriptOpen && !isTranscriptDrawer}
+        >
           <div className="lw-media-column">
             <div className="lw-video-card" ref={videoCardRef}>
               <VideoPlayer
@@ -1140,6 +1143,8 @@ export default function Learning() {
               </div>
             </details>
           </div>
+          {/* Assignment submission and status section */}
+<AssignmentSection courseId={courseId} />
           <AITranscript
             id={TRANSCRIPT_PANEL_ID}
             isDrawer={isTranscriptDrawer}
