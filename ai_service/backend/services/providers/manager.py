@@ -142,17 +142,29 @@ def normalize_question(question: str) -> str:
 
 def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
     """Generate study flashcards with Gemini and Groq fallback across up to 2 attempts."""
-    system_instruction = f"""
-    {UNTRUSTED_INPUT_INSTRUCTION}
+    if data.mode == "cloze":
+        system_instruction = f"""
+        {UNTRUSTED_INPUT_INSTRUCTION}
 
-    Create the requested number of study flashcards from the lesson transcript
-    in the JSON data. Focus on distinct, important concepts and concise question-
-    and-answer pairs. Do not introduce facts that are not supported by the
-    transcript. Return only a valid JSON array, without markdown or code fences,
-    containing objects with id, front, back, and hint fields. Each card must
-    have a unique question and useful hint. Number IDs from 1 through the
-    requested count.
-    """
+        Create the requested number of cloze flashcards from the lesson transcript.
+        Each card must have exactly one blank marker (___) in its front,
+        the correct answer in its back, and a useful contextual hint.
+        Do not introduce unsupported facts.
+        Return only a valid JSON array containing id, front, back, and hint.
+        Ensure every front is unique.
+        """
+    else:
+        system_instruction = f"""
+        {UNTRUSTED_INPUT_INSTRUCTION}
+
+        Create the requested number of study flashcards from the lesson transcript
+        in the JSON data. Focus on distinct, important concepts and concise question-
+        and-answer pairs. Do not introduce facts that are not supported by the
+        transcript. Return only a valid JSON array, without markdown or code fences,
+        containing objects with id, front, back, and hint fields. Each card must
+        have a unique question and useful hint. Number IDs from 1 through the
+        requested count.
+        """
     user_data = {
         "count": data.count,
         "transcript": data.transcript,
@@ -195,6 +207,10 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
             cards = [Flashcard.model_validate(card) for card in flashcard_data]
             if len({normalize_question(card.front) for card in cards}) != data.count:
                 raise ValueError("Flashcard questions must be unique.")
+            if data.mode == "cloze":
+                for card in cards:
+                    if card.front.count("___") != 1:
+                        raise ValueError("Each cloze flashcard must contain exactly one blank.")
 
             return [
                 Flashcard.model_validate({**card.model_dump(), "id": index})

@@ -140,6 +140,7 @@ def test_request_models_expose_required_contract_fields():
     } <= class_fields("LessonRequest")
     assert class_fields("SyllabusRequest") == {"course_title", "category"}
     assert class_fields("QuizRequest") == {"lesson"}
+    assert class_fields("FlashcardRequest") == {"transcript", "count", "mode"}
 
 
 def test_quiz_response_contract_is_defined():
@@ -417,6 +418,47 @@ def test_generate_flashcards_calls_provider_and_returns_cards(client, monkeypatc
     request = generate_mock.call_args.args[0]
     assert request.transcript == "A lesson transcript."
     assert request.count == 5
+    assert request.mode == "standard"
+
+
+def test_generate_flashcards_accepts_cloze_mode(client, monkeypatch):
+    generate_mock = Mock(return_value=FLASHCARD_RESPONSE)
+    monkeypatch.setattr(
+        provider_manager,
+        "generate_flashcards",
+        generate_mock,
+    )
+    response = client.post(
+        "/generate-flashcards",
+        json={
+            "transcript": "A lesson transcript.",
+            "count": 5,
+            "mode": "cloze",
+        },
+    )
+    assert response.status_code == 200
+    generate_mock.assert_called_once()
+    request = generate_mock.call_args.args[0]
+    assert request.mode == "cloze"
+
+
+def test_generate_flashcards_rejects_invalid_mode(client, monkeypatch):
+    provider_mock = Mock()
+    monkeypatch.setattr(
+        provider_manager,
+        "generate_flashcards",
+        provider_mock,
+    )
+    response = client.post(
+        "/generate-flashcards",
+        json={
+            "transcript": "A lesson transcript.",
+            "count": 5,
+            "mode": "invalid",
+        },
+    )
+    assert response.status_code == 422
+    provider_mock.assert_not_called()
 
 
 @pytest.mark.parametrize(

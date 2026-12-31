@@ -106,6 +106,7 @@ class QuizResponse(BaseModel):
 class FlashcardRequest(APIRequest):
     transcript: str = Field(..., min_length=1, max_length=30000)
     count: int = Field(5, ge=5, le=10)
+    mode: str = Field("standard", pattern=r"^(standard|cloze)$")
 
 
 class Flashcard(BaseModel):
@@ -113,3 +114,10 @@ class Flashcard(BaseModel):
     front: str = Field(..., min_length=1, max_length=500)
     back: str = Field(..., min_length=1, max_length=2000)
     hint: str = Field(..., min_length=1, max_length=300)
+
+    @field_validator("front", "back", "hint")
+    @classmethod
+    def validate_non_empty_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Flashcard fields must not be blank.")
+        return value
