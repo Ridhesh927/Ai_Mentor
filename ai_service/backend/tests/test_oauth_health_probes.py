@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.api.v1.endpoints import health
 from backend.main import create_app
 
 
@@ -10,6 +11,8 @@ def configured_oauth_client(monkeypatch):
     monkeypatch.setenv("OAUTH_AUDIENCE", "ai-service")
     monkeypatch.setenv("OAUTH_JWKS_URL", "https://issuer.example.com/.well-known/jwks.json")
     monkeypatch.setenv("OAUTH_REQUIRED_SCOPE", "ai:access")
+    monkeypatch.setattr(health, "_ffmpeg_available", lambda: True)
+    monkeypatch.setattr(health, "_gemini_key_present", lambda: True)
     return TestClient(create_app())
 
 
