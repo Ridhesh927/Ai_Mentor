@@ -211,9 +211,7 @@ def generate_flashcards(data: FlashcardRequest) -> list[Flashcard]:
 
             for card in cards:
                 if hint_reveals_answer(card.back, card.hint):
-                    raise ValueError(
-                        "Flashcard hint reveals the complete answer."
-                    )
+                    raise ValueError("Flashcard hint reveals the complete answer.")
 
             return [
                 Flashcard.model_validate({**card.model_dump(), "id": index})

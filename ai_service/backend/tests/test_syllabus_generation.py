@@ -280,26 +280,21 @@ class TestHintRevealsAnswer(unittest.TestCase):
         self.assertTrue(hint_reveals_answer("Mars", "mArS!"))
 
     def test_allows_partial_clue(self):
-        self.assertFalse(
-            hint_reveals_answer("Mars", "Known as the red planet")
-        )
+        self.assertFalse(hint_reveals_answer("Mars", "Known as the red planet"))
 
     def test_respects_word_boundaries(self):
         self.assertFalse(hint_reveals_answer("art", "Earth"))
 
     def test_detects_multiword_answer(self):
-        self.assertTrue(
-            hint_reveals_answer("New York", "A clue about New York!")
-        )
+        self.assertTrue(hint_reveals_answer("New York", "A clue about New York!"))
 
     def test_normalizes_extra_spaces(self):
-        self.assertTrue(
-            hint_reveals_answer("New York", "Clue: New   York")
-        )
+        self.assertTrue(hint_reveals_answer("New York", "Clue: New   York"))
 
     def test_empty_answer_does_not_match(self):
         self.assertFalse(hint_reveals_answer("   ", "Any hint"))
-        
+
+
 class TestGenerateQuiz(unittest.TestCase):
     def setUp(self):
         self.request = QuizRequest(lesson="Loops repeat instructions.")
