@@ -9,7 +9,6 @@ import { parseLessonCount, selectEligibleAICourse } from "../utils/courseEligibi
 import {
   Award,
   BookOpen,
-  Award,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -40,9 +39,6 @@ import DashboardHero from "../components/DashboardHero";
 import AILessonBanner from "../components/AILessonBanner";
 import UpcomingLiveSession from "../components/UpcomingLiveSession";
 import RecommendedForYou from "../components/RecommendedForYou";
-import { Helmet } from "react-helmet-async";
-import toast from "react-hot-toast";
-import { parseLessonCount, selectEligibleAICourse } from "../utils/courseEligibility";
 
 const BLUE_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-[#3867D6] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-[#315BC0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3867D6] focus-visible:ring-offset-2";
@@ -179,20 +175,6 @@ const Dashboard = () => {
 
     load();
   }, []);
-
-  // Verified study-session data from analytics API
-  const studySessions = useMemo(
-    () => (Array.isArray(analyticsData?.studySessions) ? analyticsData.studySessions : []),
-    [analyticsData?.studySessions],
-  );
-
-  // Calculate daily activity from actual study sessions
-  const dailyActivity = useMemo(() => getDailyActivity(studySessions), [studySessions]);
-
-  // Calculate current and best streak from verified activity
-  const studyStreaks = useMemo(() => calculateStudyStreaks(dailyActivity), [dailyActivity]);
-
-  const learningStreak = studyStreaks.currentStreak;
 
   // Resolve enrolled courses
   const enrolledCourses = useMemo(

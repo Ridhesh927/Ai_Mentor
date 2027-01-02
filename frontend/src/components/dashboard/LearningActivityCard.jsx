@@ -36,6 +36,7 @@ const ActivityTooltip = ({ active, payload, label }) => {
       <div className="text-muted">{formatHours(payload[0].value)} hours</div>
     </div>
   );
+};
 
 const LearningActivityCard = ({
   data = [],
@@ -162,8 +163,8 @@ const LearningActivityCard = ({
 
   return (
     <section
-      className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800"
       aria-labelledby="learning-activity-title"
+      className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6"
     >
       <header className="mb-5 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-[#3867D6]">
@@ -364,7 +365,7 @@ const LearningActivityCard = ({
             </p>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 };
