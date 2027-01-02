@@ -24,6 +24,7 @@ from backend.api import (
     generate_syllabus,
 )
 from backend.services.providers.base import extract_json
+from backend.services.providers.manager import hint_reveals_answer
 
 VALID_SYLLABUS = {
     "modules": [
@@ -220,6 +221,35 @@ class TestGenerateSyllabus(unittest.TestCase):
         mock_groq.chat.completions.create.assert_called_once()
 
 
+class TestHintRevealsAnswer(unittest.TestCase):
+    def test_rejects_complete_answer(self):
+        self.assertTrue(hint_reveals_answer("Mars", "Mars"))
+
+    def test_matching_is_case_insensitive(self):
+        self.assertTrue(hint_reveals_answer("Mars", "mArS!"))
+
+    def test_allows_partial_clue(self):
+        self.assertFalse(
+            hint_reveals_answer("Mars", "Known as the red planet")
+        )
+
+    def test_respects_word_boundaries(self):
+        self.assertFalse(hint_reveals_answer("art", "Earth"))
+
+    def test_detects_multiword_answer(self):
+        self.assertTrue(
+            hint_reveals_answer("New York", "A clue about New York!")
+        )
+
+    def test_normalizes_extra_spaces(self):
+        self.assertTrue(
+            hint_reveals_answer("New York", "Clue: New   York")
+        )
+
+    def test_empty_answer_does_not_match(self):
+        self.assertFalse(hint_reveals_answer("   ", "Any hint"))
+
+
 class TestGenerateFlashcards(unittest.TestCase):
     def setUp(self):
         self.request = FlashcardRequest(
@@ -284,6 +314,30 @@ class TestGenerateFlashcards(unittest.TestCase):
             generate_flashcards(self.request)
 
         self.assertEqual(context.exception.status_code, 503)
+        mock_groq.chat.completions.create.assert_not_called()
+
+    @patch("api.groq_client")
+    @patch("api.gemini_client")
+    def test_retries_when_hint_reveals_complete_answer(self, mock_gemini, mock_groq):
+        invalid_cards = [
+            {
+                "id": index,
+                "front": f"Question {index}?",
+                "back": "Mars",
+                "hint": "Mars",
+            }
+            for index in range(1, 6)
+        ]
+        mock_gemini.models.generate_content.side_effect = [
+            Mock(text=json.dumps(invalid_cards)),
+            Mock(text=json.dumps(self.cards)),
+        ]
+
+        result = generate_flashcards(self.request)
+
+        self.assertEqual(len(result), 5)
+        self.assertEqual(result[0].back, "Answer 1.")
+        self.assertEqual(mock_gemini.models.generate_content.call_count, 2)
         mock_groq.chat.completions.create.assert_not_called()
 
     def test_count_must_be_between_five_and_ten(self):
