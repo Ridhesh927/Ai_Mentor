@@ -169,6 +169,11 @@ PDF_MAX_BYTES = int(os.getenv("PDF_MAX_BYTES", "10485760"))
 PDF_MAX_PAGES = int(os.getenv("PDF_MAX_PAGES", "50"))
 PDF_TIMEOUT_SECONDS = float(os.getenv("PDF_TIMEOUT_SECONDS", "10"))
 
+# Maximum transcript response size (defaults to 10 MiB).
+MAX_TRANSCRIPT_RESPONSE_BYTES = int(
+    os.getenv("MAX_TRANSCRIPT_RESPONSE_BYTES", "10485760")
+)
+
 
 def validate_rag_service_key():
     if RAG_ENABLED:
@@ -198,6 +203,10 @@ def validate_config():
         raise ValueError("PDF_MAX_PAGES must be greater than 0")
     if PDF_TIMEOUT_SECONDS <= 0:
         raise ValueError("PDF_TIMEOUT_SECONDS must be greater than 0")
+
+    # Validate transcript response safety limit
+    if MAX_TRANSCRIPT_RESPONSE_BYTES <= 0:
+        raise ValueError("MAX_TRANSCRIPT_RESPONSE_BYTES must be greater than 0.")
 
     # Only validate RAG settings when RAG is enabled
     if RAG_ENABLED:

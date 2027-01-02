@@ -14,6 +14,7 @@ const response = (status, body = {}) => ({
   ok: status >= 200 && status < 300,
   status,
   json: async () => body,
+  text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
 });
 
 test("failed jobs produce a retryable generation error", async () => {
@@ -88,7 +89,7 @@ test("retrying a generation error resets the failure category", () => {
 });
 
 test("missing transcript content is reported as unavailable", async () => {
-  const fetchTranscriptFile = async () => response(200, { content: "" });
+  const fetchTranscriptFile = async () => response(200, "");
 
   await assert.rejects(
     fetchTranscript("transcript-1", fetchTranscriptFile),
@@ -97,7 +98,7 @@ test("missing transcript content is reported as unavailable", async () => {
 });
 
 test("an existing transcript is returned unchanged", async () => {
-  const fetchTranscriptFile = async () => response(200, { content: "Lesson transcript" });
+  const fetchTranscriptFile = async () => response(200, "Lesson transcript");
 
   assert.equal(await fetchTranscript("transcript-1", fetchTranscriptFile), "Lesson transcript");
 });

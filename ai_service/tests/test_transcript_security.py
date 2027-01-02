@@ -1,3 +1,6 @@
+import io
+
+from backend.services.job_tracker import iter_transcript
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -66,7 +69,8 @@ def test_transcript_endpoint_returns_valid_transcript(transcript_client, tmp_pat
     response = transcript_client.get(f"/transcript/{filename}")
 
     assert response.status_code == 200
-    assert response.json() == {"content": "Transcript content"}
+    assert response.text == "Transcript content"
+    assert response.headers["content-type"].startswith("text/plain")
 
 
 def test_transcript_endpoint_rejects_unsupported_extension(
@@ -85,7 +89,7 @@ def test_transcript_endpoint_returns_etag(transcript_client, tmp_path):
     response = transcript_client.get(f"/transcript/{filename}")
 
     assert response.status_code == 200
-    assert response.json() == {"content": "Transcript content"}
+    assert response.text == "Transcript content"
     assert "ETag" in response.headers
 
 
@@ -120,7 +124,7 @@ def test_transcript_endpoint_returns_new_etag_when_content_changes(transcript_cl
     second_response = transcript_client.get(f"/transcript/{filename}")
 
     assert second_response.status_code == 200
-    assert second_response.json() == {"content": "Updated transcript"}
+    assert second_response.text == "Updated transcript"
     assert second_response.headers["ETag"] != first_etag
 
 
@@ -164,3 +168,31 @@ def test_transcript_endpoint_accepts_wildcard_etag(transcript_client, tmp_path):
 
     assert response.status_code == 304
     assert response.content == b""
+
+
+def test_transcript_endpoint_rejects_oversized_transcript(
+    transcript_client, tmp_path, monkeypatch
+):
+    filename = "python_basics_20261129_193000_12345678.txt"
+    text_dir = tmp_path / "outputs" / "text"
+    transcript_file = text_dir / filename
+
+    transcript_file.write_text("Transcript content", encoding="utf-8")
+
+    monkeypatch.setattr(
+        jobs.config,
+        "MAX_TRANSCRIPT_RESPONSE_BYTES",
+        len("Transcript content") - 1,
+    )
+
+    response = transcript_client.get(f"/transcript/{filename}")
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Transcript is too large"
+def test_iter_transcript_yields_bounded_chunks_and_closes_stream():
+    stream = io.BytesIO(b"a" * (64 * 1024 + 3))
+
+    chunks = list(iter_transcript(stream))
+
+    assert [len(chunk) for chunk in chunks] == [64 * 1024, 3]
+    assert stream.closed

@@ -42,7 +42,12 @@ const COURSE = {
 
 const SCRIPT = "Welcome to the lesson. Neural networks learn patterns! Ready to begin?";
 
-const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+const ok = (body) => ({
+  ok: true,
+  status: 200,
+  json: async () => body,
+  text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+});
 
 let transcriptName;
 let transcriptResponse;
@@ -75,7 +80,7 @@ const renderWithTranscript = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   transcriptName = "t1";
-  transcriptResponse = ok({ content: SCRIPT });
+  transcriptResponse = ok(SCRIPT);
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(30);
@@ -163,7 +168,7 @@ describe("Lesson transcript", () => {
   it("shows a loading state while the transcript is being fetched", async () => {
     let release;
     transcriptResponse = new Promise((resolve) => {
-      release = () => resolve(ok({ content: SCRIPT }));
+      release = () => resolve(ok(SCRIPT));
     });
     const pending = fakeFetch;
     vi.stubGlobal(

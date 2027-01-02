@@ -12,7 +12,9 @@ const response = (status, body, retryAfter) => ({
   status,
   headers: { get: () => retryAfter },
   json: async () => body,
+  text: async () => body,
 });
+
 test("deadline rejects an unresponsive transport and aborts its child signal", async () => {
   let child;
   await assert.rejects(
@@ -158,10 +160,10 @@ test("invalid status JSON has its own category", async () => {
     (error) => error.type === "invalid_response",
   );
 });
-for (const content of ["   ", {}, [], 1]) {
-  test(`transcript rejects non-text/blank content: ${JSON.stringify(content)}`, async () => {
+for (const content of ["", "   "]) {
+  test(`transcript rejects blank content: ${JSON.stringify(content)}`, async () => {
     await assert.rejects(
-      fetchTranscript("t", async () => response(200, { content })),
+      fetchTranscript("t", async () => response(200, content)),
       (error) => error.type === "transcript",
     );
   });
@@ -170,5 +172,18 @@ test("terminal failed jobs do not offer resuming the failed job", async () => {
   await assert.rejects(
     pollAIVideoStatus({ jobId: "j", fetchStatus: async () => response(200, { status: "failed" }) }),
     (error) => error.details.jobFailed && !error.details.jobId,
+  );
+});
+
+test("transcript reports an error when reading the response fails", async () => {
+  await assert.rejects(
+    fetchTranscript("t", async () => ({
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new Error("Network interrupted");
+      },
+    })),
+    (error) => error.type === "transcript",
   );
 });

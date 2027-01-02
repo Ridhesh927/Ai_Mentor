@@ -1,14 +1,21 @@
 import hashlib
+import os
 
-from fastapi import APIRouter, Header, Path, Response
+from fastapi import APIRouter, Header, HTTPException, Path, Response
+from fastapi.responses import StreamingResponse
 
 from backend import config
-from backend.services.job_tracker import get_job_status, get_transcript_content
+from backend.services.job_tracker import (
+    get_job_status,
+    iter_transcript,
+    resolve_transcript_path,
+)
 from backend.services.media_processor import BASE_DIR
 
 router = APIRouter()
 
 ACTIVE_JOB_STATUSES = frozenset({"queued", "processing"})
+
 
 
 @router.get("/status/{job_id}")
@@ -21,10 +28,8 @@ def get_status(
         response.headers["Retry-After"] = str(config.JOB_STATUS_RETRY_AFTER_SECONDS)
     return payload
 
-
 @router.get("/transcript/{filename}")
 def get_transcript(
-    response: Response,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     filename: str = Path(
         ...,
@@ -33,29 +38,52 @@ def get_transcript(
         pattern=r"^[\w-]+\.txt$",
     ),
 ):
-    payload = get_transcript_content(BASE_DIR, filename)
+    file_path = resolve_transcript_path(BASE_DIR, filename)
 
-    # Do not generate an ETag for error responses.
-    if "error" in payload:
-        return payload
+    try:
+        stream = file_path.open("rb")
+    except FileNotFoundError:
+        return {"error": "Transcript not found"}
 
-    content = payload["content"]
-    etag = f'"{hashlib.sha256(content.encode("utf-8")).hexdigest()}"'
+    try:
+        file_size = os.fstat(stream.fileno()).st_size
 
-    response.headers["ETag"] = etag
-
-    if if_none_match:
-        validators = [value.strip() for value in if_none_match.split(",")]
-
-        # GET requests use weak comparison for If-None-Match.
-        matches = any(
-            validator == "*" or validator.removeprefix("W/") == etag for validator in validators
-        )
-
-        if matches:
-            return Response(
-                status_code=304,
-                headers={"ETag": etag},
+        if file_size > config.MAX_TRANSCRIPT_RESPONSE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Transcript is too large",
             )
 
-    return payload
+        digest = hashlib.sha256()
+
+        while chunk := stream.read(64 * 1024):
+            digest.update(chunk)
+
+        etag = f'"{digest.hexdigest()}"'
+
+        if if_none_match:
+            validators = [value.strip() for value in if_none_match.split(",")]
+
+            matches = any(
+                validator == "*" or validator.removeprefix("W/") == etag
+                for validator in validators
+            )
+
+            if matches:
+                stream.close()
+                return Response(
+                    status_code=304,
+                    headers={"ETag": etag},
+                )
+
+        stream.seek(0)
+
+        return StreamingResponse(
+            iter_transcript(stream),
+            media_type="text/plain",
+            headers={"ETag": etag},
+        )
+
+    except Exception:
+        stream.close()
+        raise

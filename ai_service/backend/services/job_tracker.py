@@ -8,7 +8,8 @@ import os
 import re
 import uuid
 import time
-from typing import Any
+from pathlib import Path
+from typing import Any, BinaryIO, Iterator
 from cachetools import TTLCache
 
 from backend import config
@@ -265,6 +266,29 @@ def get_job_status(job_id: str) -> dict[str, Any]:
     if isinstance(status_data, str):
         return {"status": status_data}
     return status_data
+
+
+def resolve_transcript_path(base_dir: str, filename: str) -> Path:
+    """Resolve a transcript path while preventing directory traversal."""
+    if not isinstance(filename, str) or not re.fullmatch(r"[\w-]+\.txt", filename):
+        raise ValueError("Invalid transcript filename")
+
+    transcript_dir = (Path(base_dir) / "outputs" / "text").resolve()
+    file_path = (transcript_dir / filename).resolve()
+
+    if not file_path.is_relative_to(transcript_dir):
+        raise ValueError("Invalid transcript filename")
+
+    return file_path
+
+
+def iter_transcript(stream: BinaryIO) -> Iterator[bytes]:
+    """Yield transcript data in bounded 64 KiB chunks."""
+    try:
+        while chunk := stream.read(64 * 1024):
+            yield chunk
+    finally:
+        stream.close()
 
 
 def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:

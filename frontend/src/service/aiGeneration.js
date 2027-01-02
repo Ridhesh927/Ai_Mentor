@@ -282,21 +282,49 @@ export const pollAIVideoStatus = async ({
     throw failure;
   }
 };
+
 export const fetchTranscript = async (
   transcriptName,
   fetchTranscriptFile,
   { signal, timeoutMs = AI_REQUEST_TIMEOUT_MS } = {},
 ) => {
   if (!transcriptName) return null;
+
   return withDeadline(
     async (requestSignal) => {
-      const response = await fetchTranscriptFile(transcriptName, { signal: requestSignal });
-      if (!response.ok)
-        throw new AIGenerationError("transcript", "The generated transcript is not available.");
-      const data = await readGenerationJson(response);
-      if (typeof data?.content !== "string" || !data.content.trim())
-        throw new AIGenerationError("transcript", "The generated transcript is empty.");
-      return data.content;
+      const response = await fetchTranscriptFile(transcriptName, {
+        signal: requestSignal,
+      });
+
+      if (!response.ok) {
+        throw new AIGenerationError(
+          "transcript",
+          "The generated transcript is not available.",
+        );
+      }
+
+      let content;
+
+      try {
+        content = await response.text();
+      } catch (error) {
+        if (isAbortError(error)) throw error;
+
+        throw new AIGenerationError(
+          "transcript",
+          "The generated transcript could not be read.",
+          { retryable: true, details: error },
+        );
+      }
+
+      if (typeof content !== "string" || !content.trim()) {
+        throw new AIGenerationError(
+          "transcript",
+          "The generated transcript is empty.",
+        );
+      }
+
+      return content;
     },
     { signal, timeoutMs, type: "transcript" },
   );
