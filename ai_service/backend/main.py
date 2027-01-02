@@ -70,6 +70,7 @@ async def lifespan(app: FastAPI):
                     shutdown_failed_jobs=shutdown_failed_jobs,
                     timeout_seconds=JOB_SHUTDOWN_GRACE_PERIOD_SECONDS,
                     generation_cache=job_tracker.generation_cache,
+                    job_lock=job_tracker.job_lock,
                 )
             finally:
                 if database_opened:

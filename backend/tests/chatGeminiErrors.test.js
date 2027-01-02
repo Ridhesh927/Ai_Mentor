@@ -146,15 +146,22 @@ test("chat aborts a hung AI provider request within the configured timeout", asy
       });
     });
 
-  const started = Date.now();
-  const { statusCode, body } = await chat();
+  // Keep the event loop alive until AbortSignal.timeout() fires.
+  const keepAlive = setTimeout(() => {}, 250);
 
-  assert.ok(Date.now() - started < 1000);
-  assert.equal(statusCode, 503);
-  assert.deepEqual(body, {
-    success: false,
-    code: "AI_PROVIDER_UNAVAILABLE",
-  });
+  try {
+    const started = Date.now();
+    const { statusCode, body } = await chat();
+
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(statusCode, 503);
+    assert.deepEqual(body, {
+      success: false,
+      code: "AI_PROVIDER_UNAVAILABLE",
+    });
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("chat handles malformed AI service responses safely", async () => {

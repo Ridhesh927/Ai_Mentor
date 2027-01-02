@@ -121,9 +121,10 @@ def compute_base_filename(topic: str, force: bool = False) -> str:
 
 def remove_failed_generation_cache(base_filename: str) -> None:
     """Remove cache entries that still point to this failed job."""
-    for key, cached_filename in list(generation_cache.items()):
-        if cached_filename == base_filename:
-            generation_cache.pop(key, None)
+    with job_lock:
+        for key, cached_filename in list(generation_cache.items()):
+            if cached_filename == base_filename:
+                generation_cache.pop(key, None)
 
 
 def queue_job(base_filename: str, cache_key: str | None = None, force: bool = False) -> None:
@@ -286,3 +287,46 @@ def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
             return {"content": file.read()}
 
     return {"error": "Transcript not found"}
+
+
+def get_cached_job(
+    cache_key: str | None,
+    force: bool = False,
+) -> str | None:
+    """Return an existing job ID using a lock-protected cache lookup."""
+    if force or not cache_key:
+        return None
+
+    with job_lock:
+        return generation_cache.get(cache_key)
+
+
+def get_or_queue_job(
+    base_filename: str,
+    cache_key: str | None = None,
+    force: bool = False,
+    max_active_jobs: int = 2,
+) -> tuple[bool, str | None]:
+    """
+    Atomically reuse an existing generation or register a new job.
+
+    Returns:
+        (True, base_filename): A new job was queued.
+        (False, existing_job_id): An identical job already exists.
+        (False, None): Active-job capacity is full.
+    """
+    with job_lock:
+        if not force and cache_key:
+            existing_job_id = generation_cache.get(cache_key)
+            if existing_job_id is not None:
+                return False, existing_job_id
+
+        if len(active_jobs) >= max_active_jobs:
+            return False, None
+
+        queue_job(
+            base_filename,
+            cache_key=cache_key,
+            force=force,
+        )
+        return True, base_filename

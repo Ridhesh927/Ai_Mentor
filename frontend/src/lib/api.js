@@ -138,6 +138,14 @@ export function fetchMyCourseCatalog(params = {}, options = {}) {
   return fetchCatalogEndpoint("/api/courses/my-courses", params, options);
 }
 
+export function fetchEnrollmentHistory(params = {}, options = {}) {
+  const query = new URLSearchParams(params).toString();
+  const endpoint = query
+    ? `/api/courses/enrollment-history?${query}`
+    : "/api/courses/enrollment-history";
+
+  return apiFetch(endpoint, options);
+}
 export async function fetchCourseLessons(courseId, options = {}) {
   return apiFetch(`/api/courses/${courseId}/learning`, options);
 }
@@ -332,6 +340,27 @@ export const downloadAccountDataExport = async (downloadUrl) => {
   const blob = await response.blob();
   const filename = extractDownloadFilename(response.headers?.get?.("Content-Disposition"));
   return { blob, filename };
+};
+
+export const getUserSettings = async () => {
+  const response = await apiFetch("/api/users/settings", { method: "GET" });
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw toApiError(response, payload, "Failed to load user settings.");
+  }
+  return payload;
+};
+
+export const updateUserSettings = async (settingsPayload) => {
+  const response = await apiFetch("/api/users/settings", {
+    method: "PUT",
+    body: JSON.stringify(settingsPayload),
+  });
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw toApiError(response, payload, "Failed to update settings. Please try again.");
+  }
+  return payload;
 };
 
 export default API_BASE_URL;

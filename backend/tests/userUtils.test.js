@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   ensureProfileCompleteness,
   formatFullName,
+  formatPublicUserProfile,
   resolveGoogleProfileNames,
 } from "../utils/userUtils.js";
 
@@ -102,4 +103,87 @@ test("Google-linked profiles require a password and unchanged state is not saved
 
   assert.equal(await ensureProfileCompleteness(user), false);
   assert.equal(saves, 0);
+});
+
+test("formatPublicUserProfile handles missing avatars, incomplete profiles, empty courses, and roles", () => {
+  assert.equal(formatPublicUserProfile(null), null);
+  assert.equal(formatPublicUserProfile(undefined), null);
+
+  const incomplete = formatPublicUserProfile({
+    id: "u-1",
+    name: "Asha",
+    email: "asha@example.com",
+    password: "hashed-password",
+    sessions: [{ id: "s1" }],
+    resetPasswordToken: "secret-token",
+  });
+
+  assert.deepEqual(incomplete, {
+    id: "u-1",
+    firstName: null,
+    lastName: null,
+    name: "Asha",
+    email: "asha@example.com",
+    role: "user",
+    bio: "",
+    avatar_url: null,
+    isProfileComplete: false,
+    googleId: null,
+    hasPassword: true,
+    purchasedCourses: [],
+  });
+  assert.equal("password" in incomplete, false);
+  assert.equal("sessions" in incomplete, false);
+  assert.equal("resetPasswordToken" in incomplete, false);
+
+  const adminWithoutPassword = formatPublicUserProfile({
+    id: "u-2",
+    firstName: "Admin",
+    lastName: "One",
+    name: "Admin One",
+    email: "admin@example.com",
+    role: "admin",
+    bio: "Platform admin",
+    avatar_url: "",
+    isProfileComplete: false,
+    googleId: "g-123",
+    password: null,
+    purchasedCourses: null,
+  });
+
+  assert.deepEqual(adminWithoutPassword, {
+    id: "u-2",
+    firstName: "Admin",
+    lastName: "One",
+    name: "Admin One",
+    email: "admin@example.com",
+    role: "admin",
+    bio: "Platform admin",
+    avatar_url: null,
+    isProfileComplete: false,
+    googleId: "g-123",
+    hasPassword: false,
+    purchasedCourses: [],
+  });
+
+  const superadmin = formatPublicUserProfile({
+    id: "u-3",
+    firstName: "Super",
+    lastName: "Admin",
+    name: "Super Admin",
+    email: "super@example.com",
+    role: "superadmin",
+    bio: "Root",
+    avatar_url: "https://cdn.test/super.png",
+    isProfileComplete: true,
+    googleId: null,
+    password: "hash",
+    purchasedCourses: [{ courseId: 10 }],
+  });
+
+  assert.equal(superadmin.role, "superadmin");
+  assert.equal(superadmin.avatar_url, "https://cdn.test/super.png");
+  assert.equal(superadmin.isProfileComplete, true);
+  assert.equal(superadmin.hasPassword, true);
+  assert.deepEqual(superadmin.purchasedCourses, [{ courseId: 10 }]);
 });
