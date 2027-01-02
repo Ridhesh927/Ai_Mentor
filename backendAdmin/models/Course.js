@@ -10,8 +10,19 @@ const Course = sequelize.define(
       autoIncrement: true,
       primaryKey: true,
     },
-    title: DataTypes.STRING,
-    category: DataTypes.STRING,
+    title: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    category: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    categoryColor: DataTypes.STRING,
+    lessons: DataTypes.STRING,
+    lessonsCount: DataTypes.INTEGER,
+    level: DataTypes.STRING,
+    price: DataTypes.STRING,
     priceValue: {
       type: DataTypes.FLOAT,
       allowNull: false,
@@ -30,6 +41,10 @@ const Course = sequelize.define(
       },
     },
     currency: DataTypes.STRING,
+    rating: DataTypes.FLOAT,
+    students: DataTypes.STRING,
+    studentsCount: DataTypes.INTEGER,
+    image: DataTypes.STRING,
     status: {
       type: DataTypes.STRING,
       defaultValue: "published",

@@ -11,6 +11,8 @@ import {
 } from "../controllers/authController.js";
 import {
   getAllCourses,
+  getCourseById,
+  updateCourse,
   createCourse,
   updateCourseStatus,
   deleteCourseHard,
@@ -64,6 +66,8 @@ router.put("/change-password", protectAdmin, changePassword);
 router.get("/enrollments", protectAdmin, getAllEnrollments);
 router.get("/payments", protectAdmin, getAllPayments);
 router.get("/courses", protectAdmin, getAllCourses);
+router.get("/courses/:id", protectAdmin, getCourseById);
+router.put("/courses/:id", protectAdmin, updateCourse);
 router.post("/courses", protectAdmin, createCourse);
 router.patch("/courses/:id/status", protectAdmin, updateCourseStatus);
 router.delete("/courses/:id", protectAdmin, superAdminOnly, deleteCourseHard);

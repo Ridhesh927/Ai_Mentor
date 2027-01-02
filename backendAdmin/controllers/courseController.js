@@ -1,4 +1,4 @@
-import { Course, AdminNotification, Module, Lesson, User } from "../models/index.js";
+import { Course, AdminNotification, Module, Lesson, LessonContent, User } from "../models/index.js";
 import { Op, Sequelize } from "sequelize";
 import { generateCourseSyllabus } from "./syllabusController.js";
 import { sendServerError } from "../utils/apiError.js";
@@ -39,6 +39,192 @@ const compareByOrderThenCreatedAtThenId = (a, b) => {
   return String(a?.id ?? "").localeCompare(String(b?.id ?? ""));
 };
 
+const isValidCourseId = (value) =>
+  typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+
+const editableCourseFields = new Set([
+  "title",
+  "category",
+  "categoryColor",
+  "lessons",
+  "lessonsCount",
+  "level",
+  "price",
+  "priceValue",
+  "currency",
+  "rating",
+  "students",
+  "studentsCount",
+  "image",
+]);
+
+/**
+ * @desc    Get one course with its modules, lessons, and lesson content
+ * @route   GET /api/admin/courses/:id
+ * @access  Private
+ */
+export const getCourseById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidCourseId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid course ID",
+      });
+    }
+
+    const course = await Course.findByPk(Number(id), {
+      include: [
+        {
+          model: Module,
+          as: "modules",
+          include: [
+            {
+              model: Lesson,
+              as: "lessons",
+              include: [
+                {
+                  model: LessonContent,
+                  as: "content",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!course) {
+      return res.status(404).json({
+        success: false,
+        message: "Course not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: course,
+    });
+  } catch (error) {
+    return sendServerError(req, res, error, "courseController.getCourseById");
+  }
+};
+
+/**
+ * @desc    Update editable course details
+ * @route   PUT /api/admin/courses/:id
+ * @access  Private
+ */
+export const updateCourse = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidCourseId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid course ID",
+      });
+    }
+
+    const body = req.body;
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({
+        success: false,
+        message: "Request body must be a valid object",
+      });
+    }
+
+    const fields = Object.keys(body);
+    const invalidFields = fields.filter((field) => !editableCourseFields.has(field));
+
+    if (invalidFields.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Unsupported course field(s): ${invalidFields.join(", ")}`,
+      });
+    }
+
+    if (fields.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one editable field is required",
+      });
+    }
+
+    const updates = {};
+
+    for (const field of fields) {
+      const value = body[field];
+
+      if (field === "title" || field === "category") {
+        if (typeof value !== "string" || !value.trim() || value.trim().length > 255) {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be a non-empty string of at most 255 characters`,
+          });
+        }
+        updates[field] = value.trim();
+        continue;
+      }
+
+      if (
+        ["categoryColor", "lessons", "level", "price", "currency", "students", "image"].includes(
+          field,
+        )
+      ) {
+        if (value !== null && typeof value !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be a string or null`,
+          });
+        }
+        updates[field] = typeof value === "string" ? value.trim() : null;
+        continue;
+      }
+
+      if (["priceValue", "lessonsCount", "studentsCount"].includes(field)) {
+        if (!Number.isSafeInteger(value) || value < 0) {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be a non-negative integer`,
+          });
+        }
+        updates[field] = value;
+        continue;
+      }
+
+      if (field === "rating") {
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 5) {
+          return res.status(400).json({
+            success: false,
+            message: "rating must be a number between 0 and 5",
+          });
+        }
+        updates[field] = value;
+      }
+    }
+
+    const course = await Course.findByPk(Number(id));
+
+    if (!course) {
+      return res.status(404).json({
+        success: false,
+        message: "Course not found",
+      });
+    }
+
+    await course.update(updates);
+
+    return res.status(200).json({
+      success: true,
+      data: course,
+    });
+  } catch (error) {
+    return sendServerError(req, res, error, "courseController.updateCourse");
+  }
+};
 export const getAllCourses = async (req, res) => {
   try {
     const { search } = req.query;

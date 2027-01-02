@@ -64,6 +64,8 @@ test("audit metadata excludes sensitive keys recursively", () => {
 test("audit failure rolls back the course status mutation", async () => {
   const course = await Course.create({
     title: "Audit rollback",
+    category: "Engineering",
+    priceValue: 499,
     status: "published",
   });
 
