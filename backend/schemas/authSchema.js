@@ -19,7 +19,7 @@ export const passwordSchema = z
 export const registerSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(50, "First name too long"),
   lastName: z.string().trim().min(1, "Last name is required").max(50, "Last name too long"),
-  name: z.string().trim().min(2, "Name must be at least 2 characters long"),
+  name: z.string().trim().min(2, "Name must be at least 2 characters long").optional(),
   email: emailSchema,
   password: passwordSchema,
 });

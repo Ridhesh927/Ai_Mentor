@@ -44,6 +44,12 @@ export const askAssistantAI = async ({
           courseChunks: context.courseChunks.map((chunk) => sanitizeCourseChunk(chunk)),
         }
       : context;
+  const safeLessonContext =
+    typeof lessonContext === "string"
+      ? lessonContext.trim()
+        ? sanitizeCourseChunk(lessonContext)
+        : ""
+      : undefined;
 
   try {
     const response = await fetch(`${url.replace(/\/+$/, "")}/assistant/chat`, {
@@ -57,7 +63,7 @@ export const askAssistantAI = async ({
         message: safeMessage,
         history,
         context: safeContext,
-        ...(lessonContext !== undefined ? { lessonContext } : {}),
+        ...(safeLessonContext !== undefined ? { lessonContext: safeLessonContext } : {}),
         ...(courseId !== undefined ? { courseId } : {}),
         ...(userId !== undefined ? { userId } : {}),
       }),
