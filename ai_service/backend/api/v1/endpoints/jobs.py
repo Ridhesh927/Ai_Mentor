@@ -17,7 +17,6 @@ router = APIRouter()
 ACTIVE_JOB_STATUSES = frozenset({"queued", "processing"})
 
 
-
 @router.get("/status/{job_id}")
 def get_status(
     response: Response,
@@ -27,6 +26,7 @@ def get_status(
     if payload.get("status") in ACTIVE_JOB_STATUSES:
         response.headers["Retry-After"] = str(config.JOB_STATUS_RETRY_AFTER_SECONDS)
     return payload
+
 
 @router.get("/transcript/{filename}")
 def get_transcript(
@@ -65,8 +65,7 @@ def get_transcript(
             validators = [value.strip() for value in if_none_match.split(",")]
 
             matches = any(
-                validator == "*" or validator.removeprefix("W/") == etag
-                for validator in validators
+                validator == "*" or validator.removeprefix("W/") == etag for validator in validators
             )
 
             if matches:

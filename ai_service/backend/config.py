@@ -170,9 +170,7 @@ PDF_MAX_PAGES = int(os.getenv("PDF_MAX_PAGES", "50"))
 PDF_TIMEOUT_SECONDS = float(os.getenv("PDF_TIMEOUT_SECONDS", "10"))
 
 # Maximum transcript response size (defaults to 10 MiB).
-MAX_TRANSCRIPT_RESPONSE_BYTES = int(
-    os.getenv("MAX_TRANSCRIPT_RESPONSE_BYTES", "10485760")
-)
+MAX_TRANSCRIPT_RESPONSE_BYTES = int(os.getenv("MAX_TRANSCRIPT_RESPONSE_BYTES", "10485760"))
 
 
 def validate_rag_service_key():

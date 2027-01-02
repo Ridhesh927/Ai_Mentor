@@ -170,9 +170,7 @@ def test_transcript_endpoint_accepts_wildcard_etag(transcript_client, tmp_path):
     assert response.content == b""
 
 
-def test_transcript_endpoint_rejects_oversized_transcript(
-    transcript_client, tmp_path, monkeypatch
-):
+def test_transcript_endpoint_rejects_oversized_transcript(transcript_client, tmp_path, monkeypatch):
     filename = "python_basics_20261129_193000_12345678.txt"
     text_dir = tmp_path / "outputs" / "text"
     transcript_file = text_dir / filename
@@ -189,6 +187,8 @@ def test_transcript_endpoint_rejects_oversized_transcript(
 
     assert response.status_code == 413
     assert response.json()["detail"] == "Transcript is too large"
+
+
 def test_iter_transcript_yields_bounded_chunks_and_closes_stream():
     stream = io.BytesIO(b"a" * (64 * 1024 + 3))
 
