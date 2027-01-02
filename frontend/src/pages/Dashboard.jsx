@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import Preferences from "../components/Preferences";
 import FloatingAssistant from "../components/common/FloatingAssistant";
-import LoadingSpinner from "../components/common/LoadingSpinner";
+import { DashboardSkeleton } from "../components/common/CourseContentSkeletons";
 import CourseCardMeta from "../components/common/CourseCardMeta";
 import LearningActivityCard from "../components/dashboard/LearningActivityCard";
 import {
@@ -28,6 +28,7 @@ import MeetAiMentorCard from "../components/dashboard/MeetAiMentorCard";
 import TodaysLearningPlan from "../components/dashboard/TodaysLearningPlan";
 import RecentActivityCard from "../components/dashboard/RecentActivityCard";
 import QuickActions from "../components/dashboard/QuickActions";
+import RecommendedCourses from "../components/dashboard/RecommendedCourses";
 import DashboardHero from "../components/DashboardHero";
 import AILessonBanner from "../components/AILessonBanner";
 import UpcomingLiveSession from "../components/UpcomingLiveSession";
@@ -331,7 +332,7 @@ const Dashboard = () => {
     }
   };
 
-  if (loading) return <LoadingSpinner variant="inline" label="Loading dashboard..." />;
+  if (loading) return <DashboardSkeleton />;
 
   const statCards = [
     { label: "Ongoing courses", value: inProgress.length, icon: Play, tone: "blue" },
@@ -339,7 +340,7 @@ const Dashboard = () => {
     { label: "Certificates", value: certificateCount, icon: Award, tone: "violet" },
     {
       label: totalHours == null ? "Hours not recorded" : "Hours spent",
-      value: totalHours == null ? "—" : `${totalHours}h`,
+      value: totalHours == null ? "â€”" : `${totalHours}h`,
       icon: Clock3,
       tone: "amber",
     },
@@ -414,6 +415,7 @@ const Dashboard = () => {
           <div className="flex flex-col gap-6">
             <UpcomingLiveSession sessions={upcomingSessions} />
             <QuickActions />
+            <RecommendedCourses />
           </div>
         </div>
 
@@ -491,14 +493,14 @@ const Dashboard = () => {
                   <div className="p-5">
                     <h3 className="line-clamp-2 font-extrabold text-main">{course.title}</h3>
                     <p className="mt-2 text-sm text-muted">
-                      {course.lessons || "Lessons available"} · {course.level || "All levels"}
+                      {course.lessons || "Lessons available"} Â· {course.level || "All levels"}
                     </p>
 
                     <div className="mt-5 flex items-center justify-between gap-3">
                       <span
                         className={`font-extrabold ${Number(course.priceValue || 0) === 0 ? "text-emerald-500" : "text-main"}`}
                       >
-                        {Number(course.priceValue || 0) === 0 ? "Free" : `₹${course.priceValue}`}
+                        {Number(course.priceValue || 0) === 0 ? "Free" : `â‚¹${course.priceValue}`}
                       </span>
 
                       <button
@@ -528,7 +530,7 @@ const Dashboard = () => {
             </div>
 
             <Link to="/courses" className="text-sm font-bold text-[#3867D6]">
-              View all →
+              View all â†’
             </Link>
           </div>
 
