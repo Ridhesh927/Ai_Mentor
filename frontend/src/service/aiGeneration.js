@@ -297,10 +297,7 @@ export const fetchTranscript = async (
       });
 
       if (!response.ok) {
-        throw new AIGenerationError(
-          "transcript",
-          "The generated transcript is not available.",
-        );
+        throw new AIGenerationError("transcript", "The generated transcript is not available.");
       }
 
       let content;
@@ -310,18 +307,14 @@ export const fetchTranscript = async (
       } catch (error) {
         if (isAbortError(error)) throw error;
 
-        throw new AIGenerationError(
-          "transcript",
-          "The generated transcript could not be read.",
-          { retryable: true, details: error },
-        );
+        throw new AIGenerationError("transcript", "The generated transcript could not be read.", {
+          retryable: true,
+          details: error,
+        });
       }
 
       if (typeof content !== "string" || !content.trim()) {
-        throw new AIGenerationError(
-          "transcript",
-          "The generated transcript is empty.",
-        );
+        throw new AIGenerationError("transcript", "The generated transcript is empty.");
       }
 
       return content;
