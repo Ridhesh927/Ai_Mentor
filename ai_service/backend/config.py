@@ -157,6 +157,14 @@ RAG_EMBEDDING_BATCH_SIZE = int(os.getenv("RAG_EMBEDDING_BATCH_SIZE", "32") or "3
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "4") or "4")
 RAG_MAX_TOP_K = int(os.getenv("RAG_MAX_TOP_K", "10") or "10")
 RAG_SIMILARITY_THRESHOLD = float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.7") or "0.7")
+RAG_SEARCH_STATEMENT_TIMEOUT_MS = int(
+    os.getenv("RAG_SEARCH_STATEMENT_TIMEOUT_MS", "5000") or "5000"
+)
+RAG_HNSW_EF_SEARCH = int(os.getenv("RAG_HNSW_EF_SEARCH", "100") or "100")
+RAG_HNSW_ITERATIVE_SCAN = (
+    os.getenv("RAG_HNSW_ITERATIVE_SCAN", "strict_order").strip().lower() or "strict_order"
+)
+RAG_EXACT_SEARCH_THRESHOLD = int(os.getenv("RAG_EXACT_SEARCH_THRESHOLD", "500") or "500")
 
 # Document chunking and upload limits
 RAG_CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "1000") or "1000")
@@ -229,6 +237,17 @@ def validate_config():
 
         if not (0.0 <= RAG_SIMILARITY_THRESHOLD <= 1.0):
             raise ValueError("RAG_SIMILARITY_THRESHOLD must be between 0.0 and 1.0")
+
+        if RAG_SEARCH_STATEMENT_TIMEOUT_MS <= 0:
+            raise ValueError("RAG_SEARCH_STATEMENT_TIMEOUT_MS must be greater than 0")
+        if RAG_HNSW_EF_SEARCH <= 0:
+            raise ValueError("RAG_HNSW_EF_SEARCH must be greater than 0")
+        if RAG_HNSW_ITERATIVE_SCAN not in {"off", "strict_order", "relaxed_order"}:
+            raise ValueError(
+                "RAG_HNSW_ITERATIVE_SCAN must be one of: off, strict_order, relaxed_order"
+            )
+        if RAG_EXACT_SEARCH_THRESHOLD < 0:
+            raise ValueError("RAG_EXACT_SEARCH_THRESHOLD must be non-negative")
 
         if RAG_MAX_CONTEXT_SIZE <= 0:
             raise ValueError("RAG_MAX_CONTEXT_SIZE must be greater than 0")
