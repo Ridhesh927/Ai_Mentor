@@ -5,6 +5,16 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+class _NoOpLock:
+    """Context manager used when no lock is supplied."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+
 async def wait_for_jobs_to_finish(
     active_jobs: set,
     job_status: dict,
@@ -12,6 +22,7 @@ async def wait_for_jobs_to_finish(
     timeout_seconds: float = 30,
     poll_interval: float = 0.1,
     generation_cache: dict | None = None,
+    job_lock=None,
 ) -> None:
     """Wait for active jobs up to the timeout, then mark unfinished jobs failed."""
     loop = asyncio.get_running_loop()
@@ -21,7 +32,12 @@ async def wait_for_jobs_to_finish(
         await asyncio.sleep(poll_interval)
 
     for job_id in list(active_jobs):
-        if job_status.get(job_id, {}).get("status") in ("queued", "processing"):
+        lock_context = job_lock if job_lock is not None else _NoOpLock()
+
+        with lock_context:
+            if job_status.get(job_id, {}).get("status") not in ("queued", "processing"):
+                continue
+
             shutdown_failed_jobs.add(job_id)
             try:
                 status = job_status[job_id]
@@ -36,7 +52,7 @@ async def wait_for_jobs_to_finish(
                     "failed_at",
                     datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 )
-                # Terminal jobs must leave the non-expiring active cache.
+
                 finish = getattr(job_status, "finish", None)
                 if finish is not None:
                     finish(job_id)
@@ -45,4 +61,5 @@ async def wait_for_jobs_to_finish(
                     for key, cached_job_id in list(generation_cache.items()):
                         if cached_job_id == job_id:
                             generation_cache.pop(key, None)
-            logger.warning("Job marked failed because shutdown timed out.")
+
+        logger.warning("Job marked failed because shutdown timed out.")

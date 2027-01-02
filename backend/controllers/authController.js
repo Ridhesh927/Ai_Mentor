@@ -5,10 +5,12 @@ import { Op } from "sequelize";
 import {
   ensureProfileCompleteness,
   formatFullName,
+  formatPublicUserProfile,
   resolveGoogleProfileNames,
 } from "../utils/userUtils.js";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { authServices } from "../services/authExternalServices.js";
+import { normalizeEmail } from "../schemas/authSchema.js";
 import {
   AppError,
   BadRequestError,
@@ -20,6 +22,7 @@ import {
 } from "../utils/error.js";
 
 import buildLogger from "../utils/logger.js";
+import { parseDeviceLabel } from "../utils/deviceLabel.js";
 
 const log = buildLogger("AUTH_CTRL");
 
@@ -48,25 +51,6 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 const MAX_ACTIVE_SESSIONS = 20;
-
-const parseDeviceLabel = (userAgent = "") => {
-  if (!userAgent || typeof userAgent !== "string") return "Unknown device";
-
-  let browser = "Browser";
-  if (/Edg\//i.test(userAgent)) browser = "Edge";
-  else if (/Chrome\//i.test(userAgent) && !/Chromium/i.test(userAgent)) browser = "Chrome";
-  else if (/Firefox\//i.test(userAgent)) browser = "Firefox";
-  else if (/Safari\//i.test(userAgent) && !/Chrome\//i.test(userAgent)) browser = "Safari";
-
-  let os = "Unknown OS";
-  if (/Windows/i.test(userAgent)) os = "Windows";
-  else if (/iPhone|iPad|iOS/i.test(userAgent)) os = "iOS";
-  else if (/Android/i.test(userAgent)) os = "Android";
-  else if (/Mac OS X|Macintosh/i.test(userAgent)) os = "macOS";
-  else if (/Linux/i.test(userAgent)) os = "Linux";
-
-  return `${browser} on ${os}`;
-};
 
 const createUserSession = async (user, req) => {
   const sessionId = crypto.randomUUID();
@@ -98,7 +82,8 @@ const generateToken = (id, sid) => {
 
 // Centralized logic moved to userUtils.js
 const register = async (req, res, next) => {
-  const { firstName, lastName, name, email, password } = req.body;
+  const { firstName, lastName, name, password } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   try {
     const userExists = await User.findOne({ where: { email } });
@@ -106,7 +91,7 @@ const register = async (req, res, next) => {
       return forwardError(next, res, new ConflictError("User already exists"));
     }
 
-    const fullName = formatFullName(firstName, lastName) || name;
+    const fullName = name || formatFullName(firstName, lastName);
     const user = await User.create({
       firstName,
       lastName,
@@ -118,18 +103,7 @@ const register = async (req, res, next) => {
     await ensureProfileCompleteness(user);
     const sessionId = await createUserSession(user, req);
     res.status(201).json({
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      bio: user.bio,
-      avatar_url: user.avatar_url,
-      isProfileComplete: user.isProfileComplete,
-      googleId: user.googleId,
-      hasPassword: !!user.password,
-      purchasedCourses: user.purchasedCourses,
+      ...formatPublicUserProfile(user),
       isNewUser: true,
       token: generateToken(user.id, sessionId),
     });
@@ -150,7 +124,8 @@ const register = async (req, res, next) => {
 };
 
 const login = async (req, res, next) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   try {
     const user = await User.findOne({ where: { email } });
@@ -169,18 +144,7 @@ const login = async (req, res, next) => {
       await ensureProfileCompleteness(user);
       const sessionId = await createUserSession(user, req);
       res.json({
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        bio: user.bio,
-        avatar_url: user.avatar_url,
-        isProfileComplete: user.isProfileComplete,
-        googleId: user.googleId,
-        hasPassword: !!user.password,
-        purchasedCourses: user.purchasedCourses,
+        ...formatPublicUserProfile(user),
         isNewUser: false,
         token: generateToken(user.id, sessionId),
       });
@@ -332,18 +296,7 @@ const googleLogin = async (req, res, next) => {
     const token = generateToken(user.id, sessionId);
 
     res.json({
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      bio: user.bio,
-      avatar_url: user.avatar_url,
-      isProfileComplete: user.isProfileComplete,
-      googleId: user.googleId,
-      hasPassword: !!user.password,
-      purchasedCourses: user.purchasedCourses,
+      ...formatPublicUserProfile(user),
       isNewUser,
       token,
     });
@@ -364,7 +317,7 @@ const googleLogin = async (req, res, next) => {
 };
 
 const forgotPassword = async (req, res, next) => {
-  const { email } = req.body;
+  const email = normalizeEmail(req.body.email);
 
   // Identical response whether or not the account exists (prevents user enumeration)
   const genericResponse = {

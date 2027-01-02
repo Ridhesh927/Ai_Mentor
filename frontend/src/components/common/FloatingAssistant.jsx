@@ -9,7 +9,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { OPEN_ASSISTANT_EVENT } from "../dashboard/QuickActions";
@@ -67,6 +67,7 @@ const localizeControllerReply = (data, t) => {
 const FloatingAssistant = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -141,14 +142,16 @@ const FloatingAssistant = () => {
     setIsMinimized(false);
   };
 
-  const sendMessage = async () => {
-    const message = input.trim();
+  const sendMessage = async (messageOverride, isRetry = false, retryHistory) => {
+    const message = (messageOverride ?? input).trim();
     if (!message || requestInFlight.current) return;
     requestInFlight.current = true;
-    const history = buildChatHistory(messages);
+    const history = retryHistory || buildChatHistory(messages);
     setLoading(true);
-    setMessages((previous) => [...previous, { sender: "user", text: message }]);
-    setInput("");
+    if (!isRetry) {
+      setMessages((previous) => [...previous, { sender: "user", text: message }]);
+      setInput("");
+    }
 
     let hasBubble = false;
     const updateBubble = (bubble) => {
@@ -174,6 +177,14 @@ const FloatingAssistant = () => {
               updateBubble({ sender: "assistant", text: streamed });
             } else if (name === "done") {
               finalData = data;
+            } else if (name === "reset") {
+              streamed = "";
+              finalData = undefined;
+              streamError = undefined;
+              if (hasBubble) {
+                setMessages((previous) => previous.slice(0, -1));
+                hasBubble = false;
+              }
             } else if (name === "error") {
               streamError = data.category || "generic";
             }
@@ -182,10 +193,11 @@ const FloatingAssistant = () => {
           streamError = "generic";
         }
       };
+      const courseId = location.pathname.match(/^\/learning\/(\d+)(?:\/|$)/)?.[1];
       const send = () =>
         axios.post(
           "/api/assistant/chat",
-          { message, history },
+          { message, history, ...(courseId ? { courseId: Number(courseId) } : {}) },
           {
             headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
             onDownloadProgress: (progress) => {
@@ -229,6 +241,7 @@ const FloatingAssistant = () => {
       }
       const data = finalData || (streamError ? { error: streamError } : response.data);
       if (!data || typeof data === "string") throw new Error("Incomplete stream");
+      const retryable = ["network", "timeout", "unavailable"].includes(data.error);
       updateBubble({
         sender: "assistant",
         text: data.error
@@ -240,17 +253,28 @@ const FloatingAssistant = () => {
               : JSON.stringify(data.reply),
         route: data.route || null,
         lessonId: data.lessonId || null,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        sourceCourseId: data.sourceCourseId || null,
         isError: Boolean(data.error),
+        retryMessage: retryable ? message : null,
+        retryHistory: retryable ? history : null,
       });
     } catch (error) {
+      const failure = error?.response?.data;
+      const unavailable =
+        failure?.code === "AI_PROVIDER_UNAVAILABLE" || error?.response?.status === 503;
       updateBubble({
         sender: "assistant",
-        text: error?.response?.data?.error
-          ? t(`assistant.errors.${error.response.data.error}`, {
-              defaultValue: t("assistant.errors.generic"),
-            })
-          : t("assistant.errors.generic"),
+        text: unavailable
+          ? t("assistant.errors.unavailable")
+          : failure?.error
+            ? t(`assistant.errors.${failure.error}`, {
+                defaultValue: t("assistant.errors.generic"),
+              })
+            : t("assistant.errors.generic"),
         isError: true,
+        retryMessage: unavailable ? message : null,
+        retryHistory: unavailable ? history : null,
       });
     } finally {
       requestInFlight.current = false;
@@ -491,6 +515,33 @@ const FloatingAssistant = () => {
                       }`}
                     >
                       <p className="whitespace-pre-wrap">{message.text}</p>
+                      {message.sourceCourseId &&
+                        message.sources?.map((source) => (
+                          <button
+                            key={source.lessonId}
+                            type="button"
+                            onClick={() =>
+                              navigate(`/learning/${message.sourceCourseId}`, {
+                                state: { lessonId: source.lessonId },
+                              })
+                            }
+                            className="mt-2 block text-left text-xs font-semibold text-blue-600 underline dark:text-blue-300"
+                          >
+                            Lesson source: {source.title}
+                          </button>
+                        ))}
+                      {message.retryMessage && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            sendMessage(message.retryMessage, true, message.retryHistory)
+                          }
+                          disabled={loading}
+                          className="mt-2 text-xs font-semibold text-[#3867D6] underline underline-offset-2 disabled:opacity-50"
+                        >
+                          {t("common.retry", { defaultValue: "Try again" })}
+                        </button>
+                      )}
                       {message.route && (
                         <button
                           type="button"
@@ -541,7 +592,7 @@ const FloatingAssistant = () => {
                   />
                   <button
                     type="button"
-                    onClick={sendMessage}
+                    onClick={() => sendMessage()}
                     disabled={loading || !input.trim()}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#3867D6] text-white transition hover:bg-[#315BC0] disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label="Send message"

@@ -192,6 +192,20 @@ describe("FloatingAssistant regression tests", () => {
     expect(screen.queryByText("A loop")).not.toBeInTheDocument();
   });
 
+  it("shows the lesson source returned with a reply", async () => {
+    axios.post.mockResolvedValue({
+      data: {
+        reply: "A loop repeats.",
+        sources: [{ lessonId: 9, title: "Loops" }],
+        sourceCourseId: 4,
+      },
+    });
+    const { input, sendButton } = openAssistant();
+    fireEvent.change(input, { target: { value: "Explain loops" } });
+    fireEvent.click(sendButton);
+    expect(await screen.findByRole("button", { name: "Lesson source: Loops" })).toBeInTheDocument();
+  });
+
   it("restarts an interrupted reply once and discards the partial text", async () => {
     axios.post
       .mockResolvedValueOnce({
@@ -284,6 +298,37 @@ describe("FloatingAssistant regression tests", () => {
     fireEvent.click(sendButton);
     expect(await screen.findByText("Recovered successfully")).toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers a retry for provider outages without duplicating the user turn", async () => {
+    axios.post
+      .mockRejectedValueOnce({
+        response: { status: 503, data: { success: false, code: "AI_PROVIDER_UNAVAILABLE" } },
+      })
+      .mockResolvedValueOnce({ data: { reply: "Recovered answer." } });
+    const { input, sendButton } = openAssistant();
+    fireEvent.change(input, { target: { value: "Explain Python loops" } });
+    fireEvent.click(sendButton);
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+
+    expect(await screen.findByText("Recovered answer.")).toBeInTheDocument();
+    expect(axios.post).toHaveBeenLastCalledWith(
+      "/api/assistant/chat",
+      {
+        message: "Explain Python loops",
+        history: [],
+      },
+      {
+        headers: {
+          Authorization: "Bearer test-token",
+          Accept: "text/event-stream",
+        },
+        onDownloadProgress: expect.any(Function),
+      },
+    );
+    expect(screen.getAllByText("Explain Python loops")).toHaveLength(1);
   });
 
   it("preserves multiline assistant replies", async () => {

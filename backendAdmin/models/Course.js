@@ -1,5 +1,6 @@
 import { DataTypes } from "sequelize";
 import { sequelize } from "../config/db.js";
+import { parseCoursePrice } from "../utils/coursePrice.js";
 
 const Course = sequelize.define(
   "Course",
@@ -23,10 +24,20 @@ const Course = sequelize.define(
     level: DataTypes.STRING,
     price: DataTypes.STRING,
     priceValue: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.FLOAT,
       allowNull: false,
+      defaultValue: 0,
+      set(value) {
+        const result = parseCoursePrice(value, { allowUndefined: false });
+        this.setDataValue("priceValue", result.ok ? result.value : value);
+      },
       validate: {
-        min: 0,
+        isFiniteNonNegative(value) {
+          const result = parseCoursePrice(value, { allowUndefined: false });
+          if (!result.ok) {
+            throw new Error(result.message);
+          }
+        },
       },
     },
     currency: DataTypes.STRING,

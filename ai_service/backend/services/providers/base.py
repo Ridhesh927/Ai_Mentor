@@ -8,6 +8,7 @@ from typing import Any
 
 from backend.schemas.lessons import (
     ExplainCodeRequest,
+    ExplainCodeResponse,
     Flashcard,
     FlashcardRequest,
     LessonRequest,
@@ -406,6 +407,16 @@ class BaseAIProvider(ABC):
             "mode": data.mode,
             "code": data.code,
         }
+        if data.start_line is not None:
+            user_data["selected_lines"] = {
+                "start": data.start_line,
+                "end": data.end_line,
+            }
+            system_instruction += (
+                "\n\nExplain and report issues only for the lines in selected_lines "
+                "(counted from 1, both ends included). Use the rest of the code as "
+                "context, and keep the original line numbers."
+            )
 
         log_event("RUN", f"Trying {self.provider_name} for code analysis")
         result = self._complete_json(
@@ -416,7 +427,4 @@ class BaseAIProvider(ABC):
             temperature=0.2,
             max_tokens=4000,
         )
-        if not isinstance(result, dict) or not EXPLAIN_CODE_REQUIRED_KEYS.issubset(result):
-            raise ValueError("AI response is missing required fields.")
-
-        return result
+        return ExplainCodeResponse.model_validate(result).model_dump()

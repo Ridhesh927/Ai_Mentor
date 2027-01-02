@@ -5,8 +5,14 @@ import { sanitizeCourseChunk, extractSafeNavigationRoute } from "../../chunkGuar
 
 const logger = buildLogger("ASSISTANT_AI");
 
-const TIMEOUT_MS = 20000;
 const ALLOWED_APP_ROUTES = new Set(Object.values(APP_ROUTES));
+const DEFAULT_TIMEOUT_MS = 20000;
+const timeoutSetting = process.env.CHAT_TIMEOUT_MS;
+const TIMEOUT_MS = timeoutSetting === undefined ? DEFAULT_TIMEOUT_MS : Number(timeoutSetting);
+
+if (!Number.isSafeInteger(TIMEOUT_MS) || TIMEOUT_MS < 1) {
+  throw new Error("CHAT_TIMEOUT_MS must be a positive integer");
+}
 
 export const askAssistantAI = async ({
   context,
@@ -15,6 +21,7 @@ export const askAssistantAI = async ({
   requestId,
   courseId,
   userId,
+  lessonContext,
   stream = false,
   signal,
 }) => {
@@ -37,6 +44,12 @@ export const askAssistantAI = async ({
           courseChunks: context.courseChunks.map((chunk) => sanitizeCourseChunk(chunk)),
         }
       : context;
+  const safeLessonContext =
+    typeof lessonContext === "string"
+      ? lessonContext.trim()
+        ? sanitizeCourseChunk(lessonContext)
+        : ""
+      : undefined;
 
   try {
     const response = await fetch(`${url.replace(/\/+$/, "")}/assistant/chat`, {
@@ -50,6 +63,7 @@ export const askAssistantAI = async ({
         message: safeMessage,
         history,
         context: safeContext,
+        ...(safeLessonContext !== undefined ? { lessonContext: safeLessonContext } : {}),
         ...(courseId !== undefined ? { courseId } : {}),
         ...(userId !== undefined ? { userId } : {}),
       }),
@@ -123,6 +137,7 @@ export const askAssistantAI = async ({
       text: data.reply,
       route: safeRoute,
       refused: data.refused === true,
+      notInLesson: data.notInLesson === true,
     };
   } catch (error) {
     const category =

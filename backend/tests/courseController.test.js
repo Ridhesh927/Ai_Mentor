@@ -5,6 +5,7 @@ process.env.NODE_ENV = "test";
 
 const associations = await import("../models/modelAssociations.js");
 const { Course, Module, Lesson, LessonContent, CourseWishlist } = associations;
+const Payment = (await import("../models/Payment.js")).default;
 const { sequelize } = await import("../config/db.js");
 const { addLessonsSchema, updateLessonVideoSchema, getCoursesQuerySchema } =
   await import("../schemas/courseSchema.js");
@@ -25,6 +26,7 @@ const {
   getRecommendedCourses,
   addCourseToWishlist,
   removeCourseFromWishlist,
+  getEnrollmentHistory,
   getWishlist,
 } = await import("../controllers/courseController.js");
 
@@ -48,6 +50,7 @@ const originals = {
   wishlistFindOne: CourseWishlist.findOne,
   wishlistDestroy: CourseWishlist.destroy,
   wishlistFindAndCountAll: CourseWishlist.findAndCountAll,
+  paymentFindAll: Payment.findAll,
 };
 
 const response = () => {
@@ -94,6 +97,7 @@ beforeEach(() => {
   Course.count = async () => 0;
   Course.create = async (data) => ({ id: 1, ...data });
   Course.destroy = async () => 0;
+
   CourseWishlist.findOrCreate = async () => [{ id: 1, userId: "user-1", courseId: 1 }, true];
   CourseWishlist.findOne = async () => null;
   CourseWishlist.destroy = async () => 1;
@@ -101,10 +105,14 @@ beforeEach(() => {
     rows: [],
     count: 0,
   });
+
+  Payment.findAll = async () => [];
+
   Module.findAll = async () => [];
   Module.findOne = async () => ({ id: 10, courseId: 1 });
   Module.max = async () => 0;
   Module.create = async (data) => ({ id: 1, ...data });
+
   Lesson.findByPk = async () => null;
   Lesson.findAll = async () => [];
   Lesson.max = async () => 0;
@@ -131,6 +139,7 @@ after(() => {
   CourseWishlist.destroy = originals.wishlistDestroy;
   CourseWishlist.findAndCountAll = originals.wishlistFindAndCountAll;
   sequelize.transaction = originals.transaction;
+  Payment.findAll = originals.paymentFindAll;
 });
 
 test("getCourses sanitizes pagination and returns only formatted published courses", async () => {
@@ -143,7 +152,10 @@ test("getCourses sanitizes pagination and returns only formatted published cours
   await getCourses({ query: { page: "-4", limit: "0" } }, res);
   assert.deepEqual(query, {
     where: { status: "published" },
-    order: [["createdAt", "ASC"]],
+    order: [
+      ["createdAt", "ASC"],
+      ["id", "ASC"],
+    ],
     limit: 10,
     offset: 0,
   });
@@ -203,6 +215,134 @@ test("getMyCourses returns empty without purchases and queries only owned publis
   assert.equal(query.include[0].as, "modules");
   assert.equal(query.include[0].include[0].as, "lessons");
   assert.equal("priceValue" in outcome.state.body[0], false);
+});
+
+test("getEnrollmentHistory scopes payments to the authenticated learner and maps payment states", async () => {
+  let paymentQuery;
+
+  Payment.findAll = async (options) => {
+    paymentQuery = options;
+    return [
+      {
+        id: "payment-1",
+        courseId: 1,
+        status: "success",
+        amount: 49900,
+        currency: "INR",
+        gateway: "razorpay",
+        createdAt: new Date("2026-12-20"),
+        updatedAt: new Date("2026-12-20"),
+      },
+      {
+        id: "payment-2",
+        courseId: 2,
+        status: "processing",
+        amount: 29900,
+        currency: "INR",
+        gateway: "stripe",
+        createdAt: new Date("2026-12-21"),
+        updatedAt: new Date("2026-12-21"),
+      },
+      {
+        id: "payment-3",
+        courseId: 3,
+        status: "failed",
+        amount: 19900,
+        currency: "INR",
+        gateway: "razorpay",
+        createdAt: new Date("2026-12-22"),
+        updatedAt: new Date("2026-12-22"),
+      },
+    ];
+  };
+
+  Course.findAll = async () => [
+    course({ id: 1, title: "Active Course" }),
+    course({ id: 2, title: "Pending Course" }),
+    course({ id: 3, title: "Failed Course" }),
+  ];
+
+  const { state, res } = response();
+
+  await getEnrollmentHistory(
+    {
+      user: {
+        id: "user-1",
+        purchasedCourses: [{ courseId: 1, purchaseDate: new Date("2026-12-20") }],
+      },
+      query: {},
+    },
+    res,
+  );
+
+  assert.deepEqual(paymentQuery.where, { userId: "user-1" });
+  assert.deepEqual(paymentQuery.order, [["createdAt", "DESC"]]);
+  assert.equal(state.statusCode, 200);
+
+  assert.deepEqual(
+    state.body.items.map((item) => ({
+      courseId: item.courseId,
+      status: item.status,
+    })),
+    [
+      { courseId: 3, status: "failed" },
+      { courseId: 2, status: "pending" },
+      { courseId: 1, status: "active" },
+    ],
+  );
+
+  assert.equal(state.body.items[0].paymentStatus, "failed");
+  assert.equal(state.body.items[1].paymentStatus, "processing");
+  assert.equal(state.body.items[2].paymentStatus, "success");
+});
+
+test("getEnrollmentHistory filters and paginates results and includes free enrollments", async () => {
+  Payment.findAll = async () => [
+    {
+      id: "payment-1",
+      courseId: 1,
+      status: "initiated",
+      amount: 49900,
+      currency: "INR",
+      createdAt: new Date("2026-12-20"),
+    },
+  ];
+
+  Course.findAll = async () => [
+    course({ id: 1, title: "Paid Course" }),
+    course({ id: 2, title: "Free Course", priceValue: 0 }),
+  ];
+
+  const { state, res } = response();
+
+  await getEnrollmentHistory(
+    {
+      user: {
+        id: "user-1",
+        purchasedCourses: [
+          {
+            courseId: 2,
+            courseTitle: "Free Course",
+            purchaseDate: new Date("2026-12-21"),
+          },
+        ],
+      },
+      query: { status: "active", page: "1", limit: "1" },
+    },
+    res,
+  );
+
+  assert.equal(state.statusCode, 200);
+  assert.equal(state.body.items.length, 1);
+  assert.equal(state.body.items[0].courseId, 2);
+  assert.equal(state.body.items[0].status, "active");
+  assert.equal(state.body.items[0].amount, 0);
+  assert.deepEqual(state.body.pagination, {
+    page: 1,
+    limit: 1,
+    total: 1,
+    totalPages: 1,
+  });
 });
 
 test("learning data blocks missing, disabled, deleted, and unowned paid courses", async () => {
@@ -1283,6 +1423,69 @@ test("getCourses returns server-paginated results, safe filters, whitelisted sor
   });
   assert.equal(state.body.courses.length, 1);
   assert.equal(state.body.courses[0].id, 2);
+});
+
+test("getCourses paginates deterministically across equal and different timestamps and excludes hidden courses", async () => {
+  const dataset = [
+    course({ id: 4, title: "Tied D", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+    course({ id: 2, title: "Tied B", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+    course({
+      id: 99,
+      title: "Hidden Draft",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      status: "draft",
+    }),
+    course({
+      id: 1,
+      title: "Earliest",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      status: "published",
+    }),
+    course({ id: 3, title: "Tied C", createdAt: "2026-01-02T00:00:00.000Z", status: "published" }),
+  ];
+
+  Course.findAndCountAll = async (options) => {
+    assert.deepEqual(options.order, [
+      ["createdAt", "ASC"],
+      ["id", "ASC"],
+    ]);
+
+    const filtered = dataset.filter((item) => item.status === options.where.status);
+    const sorted = [...filtered].sort((a, b) => {
+      for (const [field, direction] of options.order) {
+        const cmp = a[field] < b[field] ? -1 : a[field] > b[field] ? 1 : 0;
+        if (cmp !== 0) return direction === "DESC" ? -cmp : cmp;
+      }
+      return 0;
+    });
+
+    const rows = sorted.slice(options.offset, options.offset + options.limit);
+    return { rows, count: filtered.length };
+  };
+
+  const page1First = response();
+  await getCourses({ query: { page: "1", limit: "2" } }, page1First.res);
+
+  const page2First = response();
+  await getCourses({ query: { page: "2", limit: "2" } }, page2First.res);
+
+  // Repeat reads against unchanged data to verify stable page boundaries
+  const page1Second = response();
+  await getCourses({ query: { page: "1", limit: "2" } }, page1Second.res);
+
+  const page2Second = response();
+  await getCourses({ query: { page: "2", limit: "2" } }, page2Second.res);
+
+  assert.deepEqual(
+    page1First.state.body.map((c) => c.id),
+    [1, 2],
+  );
+  assert.deepEqual(
+    page2First.state.body.map((c) => c.id),
+    [3, 4],
+  );
+  assert.deepEqual(page1Second.state.body, page1First.state.body);
+  assert.deepEqual(page2Second.state.body, page2First.state.body);
 });
 
 test("getCoursesQuerySchema rejects invalid sort, price, page, and limit values", () => {

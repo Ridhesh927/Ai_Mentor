@@ -10,6 +10,7 @@ from backend.config import (
     GEMINI_MODEL,
     GROQ_EXPLAIN_MODEL,
     GROQ_MODEL,
+    GEMINI_CHAT_MODEL,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ SAFE_LOG_FIELDS = {
     "reused",
     "outcome",
     "course_id",
+    "latency_ms",
 }
 SAFE_LOG_VALUES = {
     "provider": {"gemini", "groq"},
@@ -64,6 +66,12 @@ SAFE_LOG_VALUES = {
         "subprocess_failed",
         "invalid_data",
         "processing_error",
+        "rate_limited",
+        "unavailable",
+        "network",
+        "generic",
+        "malformed_response",
+        "config",
     },
     "failure": {
         "provider_failed",
@@ -73,6 +81,12 @@ SAFE_LOG_VALUES = {
         "subprocess_failed",
         "invalid_data",
         "processing_error",
+        "rate_limited",
+        "unavailable",
+        "network",
+        "generic",
+        "malformed_response",
+        "config",
     },
 }
 SAFE_MESSAGES = {
@@ -85,6 +99,7 @@ SAFE_MESSAGES = {
     "Lesson script generated",
     "Gemini lesson generation failed",
     "Gemini quiz generation failed",
+    "Gemini flashcard generation failed",
     "Gemini syllabus generation failed; trying Groq",
     "Gemini returned invalid syllabus JSON",
     "Groq returned invalid syllabus JSON",
@@ -97,6 +112,7 @@ SAFE_MESSAGES = {
     "Generating quiz",
     "Quiz generated and validated",
     "Quiz generation attempt failed",
+    "Flashcard generation attempt failed",
     "Gemini code analysis failed",
     "Groq code analysis failed",
     "Invalid AI response",
@@ -128,6 +144,8 @@ SAFE_MESSAGES = {
     "RAG stage event",
     "RAG pipeline completed",
     "RAG ingestion completed",
+    "Assistant provider request failed",
+    "Assistant provider response generated",
 }
 
 
@@ -189,6 +207,9 @@ def log_event(level: str, message: str, **details) -> None:
                 and 0 <= value <= 86400
             ):
                 safe_details[key] = value
+        elif key == "latency_ms":
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                safe_details[key] = value
         elif key in {"job", "correlation_id"}:
             if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value):
                 safe_details[key] = value
@@ -205,6 +226,7 @@ def log_event(level: str, message: str, **details) -> None:
         elif key == "model":
             if isinstance(value, str) and value in {
                 GEMINI_MODEL,
+                GEMINI_CHAT_MODEL,
                 GEMINI_EXPLAIN_MODEL,
                 GROQ_MODEL,
                 GROQ_EXPLAIN_MODEL,

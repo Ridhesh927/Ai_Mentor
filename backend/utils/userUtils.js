@@ -80,3 +80,28 @@ export const resolveGoogleProfileNames = (decodedToken = {}) => {
     fullName: formatFullName(firstName, lastName),
   };
 };
+
+/**
+ * Formats the shared public user profile fields returned across authentication flows.
+ * Safely normalizes optional fields using existing User model conventions.
+ * @param {Object} user - The user model instance or plain user record
+ * @returns {Object|null} - The formatted public profile object, or null if user is missing
+ */
+export const formatPublicUserProfile = (user) => {
+  if (!user) return null;
+
+  return {
+    id: user.id,
+    firstName: user.firstName ?? null,
+    lastName: user.lastName ?? null,
+    name: user.name ?? "",
+    email: user.email ?? "",
+    role: user.role ?? "user",
+    bio: user.bio ?? "",
+    avatar_url: user.avatar_url || null,
+    isProfileComplete: Boolean(user.isProfileComplete),
+    googleId: user.googleId ?? null,
+    hasPassword: Boolean(user.password),
+    purchasedCourses: Array.isArray(user.purchasedCourses) ? user.purchasedCourses : [],
+  };
+};

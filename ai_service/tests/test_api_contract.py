@@ -33,6 +33,52 @@ EXPLANATION_RESPONSE = {
     "space_complexity": "O(1)",
 }
 
+MODE_EXPLANATION_FIXTURES = {
+    "explain": {
+        "summary": "Increments x and prints the result.",
+        "explanation": [
+            {"line": 1, "code": "x = 1", "explanation": "Initializes x to 1."},
+            {"line": 2, "code": "print(x)", "explanation": "Prints the value of x."},
+        ],
+        "issues": [],
+        "suggested_code": "",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+    },
+    "debug": {
+        "summary": "Fixes a potential ZeroDivisionError.",
+        "explanation": [
+            {"line": 1, "code": "return a / b", "explanation": "Divides a by b."},
+        ],
+        "issues": [
+            {
+                "line": 1,
+                "problem": "Division by zero when b is 0.",
+                "suggestion": "Guard against b == 0 before dividing.",
+            }
+        ],
+        "suggested_code": "return a / b if b != 0 else 0",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+    },
+    "optimize": {
+        "summary": "Replaces manual loop with sum().",
+        "explanation": [
+            {"line": 1, "code": "total = sum(nums)", "explanation": "Sums all numbers."},
+        ],
+        "issues": [
+            {
+                "line": 1,
+                "problem": "Manual accumulation loop is verbose.",
+                "suggestion": "Use the built-in sum() function.",
+            }
+        ],
+        "suggested_code": "total = sum(nums)",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+    },
+}
+
 FLASHCARD_RESPONSE = [
     {
         "id": index,
@@ -94,11 +140,23 @@ def test_request_models_expose_required_contract_fields():
     } <= class_fields("LessonRequest")
     assert class_fields("SyllabusRequest") == {"course_title", "category"}
     assert class_fields("QuizRequest") == {"lesson"}
+    assert class_fields("FlashcardRequest") == {"transcript", "count", "mode"}
 
 
 def test_quiz_response_contract_is_defined():
     assert class_fields("QuizQuestion") == {"question", "options", "correct_index", "explanation"}
     assert class_fields("QuizResponse") == {"questions"}
+
+
+def test_explain_code_response_contract_is_defined():
+    assert class_fields("ExplainCodeResponse") == {
+        "summary",
+        "explanation",
+        "issues",
+        "suggested_code",
+        "time_complexity",
+        "space_complexity",
+    }
 
 
 def test_public_routes_are_mapped_to_expected_handlers():
@@ -187,6 +245,137 @@ def test_explain_code_provider_failure_returns_safe_error(client, monkeypatch):
     assert api_key_sentinel not in response.text
 
 
+@pytest.mark.parametrize("mode", ["explain", "debug", "optimize"])
+def test_explain_code_mode_fixtures_preserve_all_fields(client, monkeypatch, mode):
+    fixture = MODE_EXPLANATION_FIXTURES[mode]
+    monkeypatch.setattr(provider_manager.gemini_provider, "explain_code", lambda _data: fixture)
+
+    response = client.post(
+        "/explain-code",
+        json={"code": "x = 1", "language": "python", "mode": mode},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == fixture
+    assert set(body) == {
+        "summary",
+        "explanation",
+        "issues",
+        "suggested_code",
+        "time_complexity",
+        "space_complexity",
+    }
+    assert body["explanation"][0]["line"] == fixture["explanation"][0]["line"]
+    assert body["explanation"][0]["code"] == fixture["explanation"][0]["code"]
+    assert body["explanation"][0]["explanation"] == fixture["explanation"][0]["explanation"]
+
+
+def test_explain_code_openapi_exposes_nested_response_model(client):
+    schema = client.get("/openapi.json").json()
+    post_op = schema["paths"]["/explain-code"]["post"]
+    resp_ref = post_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    assert resp_ref == "#/components/schemas/ExplainCodeResponse"
+
+    components = schema["components"]["schemas"]
+    explain_schema = components["ExplainCodeResponse"]
+    assert set(explain_schema["properties"]) == {
+        "summary",
+        "explanation",
+        "issues",
+        "suggested_code",
+        "time_complexity",
+        "space_complexity",
+    }
+    assert (
+        explain_schema["properties"]["explanation"]["items"]["$ref"]
+        == "#/components/schemas/CodeExplanationLine"
+    )
+    assert (
+        explain_schema["properties"]["issues"]["items"]["$ref"] == "#/components/schemas/CodeIssue"
+    )
+
+    line_schema = components["CodeExplanationLine"]
+    assert set(line_schema["properties"]) == {"line", "code", "explanation"}
+    assert line_schema["properties"]["line"]["type"] == "integer"
+    assert line_schema["properties"]["code"]["type"] == "string"
+    assert line_schema["properties"]["explanation"]["type"] == "string"
+
+    issue_schema = components["CodeIssue"]
+    assert set(issue_schema["properties"]) == {"line", "problem", "suggestion"}
+    assert issue_schema["properties"]["line"]["type"] == "integer"
+    assert issue_schema["properties"]["problem"]["type"] == "string"
+    assert issue_schema["properties"]["suggestion"]["type"] == "string"
+
+
+@pytest.mark.parametrize(
+    "malformed_primary",
+    [
+        {"summary": "Missing other required fields"},
+        {
+            "summary": "Bad line entry",
+            "explanation": [{"line": "not-an-int", "code": "x = 1"}],
+            "issues": [],
+            "suggested_code": "",
+            "time_complexity": "O(1)",
+            "space_complexity": "O(1)",
+        },
+        {
+            "summary": "Bad issues type",
+            "explanation": [],
+            "issues": "none",
+            "suggested_code": "",
+            "time_complexity": "O(1)",
+            "space_complexity": "O(1)",
+        },
+    ],
+)
+def test_explain_code_malformed_primary_triggers_valid_fallback(
+    client, monkeypatch, malformed_primary
+):
+    fallback_called = False
+
+    def fake_groq(_data):
+        nonlocal fallback_called
+        fallback_called = True
+        return EXPLANATION_RESPONSE
+
+    monkeypatch.setattr(
+        provider_manager.gemini_provider, "explain_code", lambda _data: malformed_primary
+    )
+    monkeypatch.setattr(provider_manager.groq_provider, "explain_code", fake_groq)
+
+    response = client.post(
+        "/explain-code",
+        json={"code": 'print("hello")', "language": "python", "mode": "explain"},
+    )
+
+    assert fallback_called is True
+    assert response.status_code == 200
+    assert response.json() == EXPLANATION_RESPONSE
+
+
+def test_explain_code_both_providers_malformed_preserves_502(client, monkeypatch):
+    monkeypatch.setattr(
+        provider_manager.gemini_provider,
+        "explain_code",
+        lambda _data: {"summary": "Malformed primary"},
+    )
+    monkeypatch.setattr(
+        provider_manager.groq_provider,
+        "explain_code",
+        lambda _data: {"summary": "Malformed fallback", "explanation": "bad"},
+    )
+
+    response = client.post(
+        "/explain-code",
+        json={"code": "print(1)", "language": "python", "mode": "explain"},
+    )
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Both AI providers failed to analyze the code."}
+
+
 @pytest.mark.parametrize("count", [4, 11])
 def test_generate_flashcards_rejects_out_of_range_count(client, count):
     response = client.post(
@@ -229,6 +418,47 @@ def test_generate_flashcards_calls_provider_and_returns_cards(client, monkeypatc
     request = generate_mock.call_args.args[0]
     assert request.transcript == "A lesson transcript."
     assert request.count == 5
+    assert request.mode == "standard"
+
+
+def test_generate_flashcards_accepts_cloze_mode(client, monkeypatch):
+    generate_mock = Mock(return_value=FLASHCARD_RESPONSE)
+    monkeypatch.setattr(
+        provider_manager,
+        "generate_flashcards",
+        generate_mock,
+    )
+    response = client.post(
+        "/generate-flashcards",
+        json={
+            "transcript": "A lesson transcript.",
+            "count": 5,
+            "mode": "cloze",
+        },
+    )
+    assert response.status_code == 200
+    generate_mock.assert_called_once()
+    request = generate_mock.call_args.args[0]
+    assert request.mode == "cloze"
+
+
+def test_generate_flashcards_rejects_invalid_mode(client, monkeypatch):
+    provider_mock = Mock()
+    monkeypatch.setattr(
+        provider_manager,
+        "generate_flashcards",
+        provider_mock,
+    )
+    response = client.post(
+        "/generate-flashcards",
+        json={
+            "transcript": "A lesson transcript.",
+            "count": 5,
+            "mode": "invalid",
+        },
+    )
+    assert response.status_code == 422
+    provider_mock.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -255,3 +485,73 @@ def test_syllabus_and_quiz_reject_empty_or_oversized_inputs(
     if limit:
         assert limit in response.json()["detail"][0]["msg"]
     provider_mock.assert_not_called()
+
+
+CODE_REPLY = {
+    "summary": "",
+    "explanation": [],
+    "issues": [],
+    "suggested_code": "",
+    "time_complexity": "",
+    "space_complexity": "",
+}
+
+
+def line_range_payload(newline="\n", trailing=False, **extra):
+    code = newline.join(f"x{i} = {i}" for i in range(1, 11))
+    if trailing:
+        code += newline
+    return {"code": code, "language": "python", "mode": "explain", **extra}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("trailing", [False, True])
+@pytest.mark.parametrize(("start", "end"), [(4, 7), (5, 5), (8, 10)])
+def test_line_range_is_accepted(client, monkeypatch, newline, trailing, start, end):
+    monkeypatch.setattr(provider_manager, "explain_code", lambda data: CODE_REPLY)
+    payload = line_range_payload(newline, trailing, start_line=start, end_line=end)
+    assert client.post("/explain-code", json=payload).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "bad_range",
+    [
+        {"start_line": 4},
+        {"end_line": 7},
+        {"start_line": 0, "end_line": 3},
+        {"start_line": 1, "end_line": 0},
+        {"start_line": 7, "end_line": 4},
+        {"start_line": 4, "end_line": 11},
+        {"start_line": 11, "end_line": 11},
+    ],
+)
+def test_line_range_invalid_is_rejected(client, monkeypatch, bad_range):
+    calls = []
+    monkeypatch.setattr(provider_manager, "explain_code", calls.append)
+    payload = line_range_payload(trailing=True, **bad_range)
+    assert client.post("/explain-code", json=payload).status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize("provider_name", ["gemini_provider", "groq_provider"])
+@pytest.mark.parametrize("mode", ["explain", "debug", "optimize"])
+@pytest.mark.parametrize("selected", [True, False])
+def test_line_range_reaches_provider(monkeypatch, provider_name, mode, selected):
+    from backend.schemas.lessons import ExplainCodeRequest
+
+    sent = {}
+
+    def fake_complete(system_instruction, user_data, **_kwargs):
+        sent.update(prompt=system_instruction, data=user_data)
+        return CODE_REPLY
+
+    provider = getattr(provider_manager, provider_name)
+    monkeypatch.setattr(provider, "_complete_json", fake_complete)
+    extra = {"start_line": 4, "end_line": 7} if selected else {}
+    payload = line_range_payload(**extra)
+    payload["mode"] = mode
+    provider.explain_code(ExplainCodeRequest(**payload))
+
+    expected = {"start": 4, "end": 7} if selected else None
+    assert sent["data"].get("selected_lines") == expected
+    assert ("selected_lines" in sent["prompt"]) is selected

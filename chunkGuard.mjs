@@ -2,8 +2,14 @@ const CONTROL_AND_ZERO_WIDTH_RE =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g;
 const DELIMITER_LINE_RE =
   /^(?:---|===|```|#{1,6}\s*(?:system|developer|assistant|instructions?)\b.*)$/gim;
+const FRAMING_TAG_RE =
+  /<\s*\/?\s*(?:lesson_context|source_chunk|system|developer|assistant|instructions?)\b[^>]*>|\[\/?SOURCE_CHUNK_\d+_DATA_ONLY\]/gi;
+const SCRIPT_OR_STYLE_BLOCK_RE = /<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+const DANGEROUS_HTML_TAG_RE =
+  /<\s*\/?\s*(?:script|style|iframe|object|embed|svg|img|a|form|input|button|link|meta|base)\b[^>]*>/gi;
 const SOURCE_ROUTE_DIRECTIVE_RE = /\bROUTE\s*:\s*\/\S*/gi;
-const MARKDOWN_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/gi;
+const MARKDOWN_LINK_RE = /\[([^\]]+)\]\(((?:https?:|javascript:|vbscript:|data:)[^)\s]*)\)/gi;
+const DANGEROUS_SCHEME_RE = /\b(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^\s<>)]*/gi;
 const BARE_URL_RE = /\bhttps?:\/\/[^\s<>]+/gi;
 
 export const UNTRUSTED_SOURCE_SYSTEM_RULE = [
@@ -16,11 +22,19 @@ export const UNTRUSTED_SOURCE_SYSTEM_RULE = [
 export function sanitizeCourseChunk(rawText = "", { stripUrls = true } = {}) {
   let text = String(rawText)
     .replace(CONTROL_AND_ZERO_WIDTH_RE, "")
+    .replace(SCRIPT_OR_STYLE_BLOCK_RE, "[REMOVED_MARKUP]")
+    .replace(DANGEROUS_HTML_TAG_RE, "[REMOVED_TAG]")
+    .replace(FRAMING_TAG_RE, "[ESCAPED_DELIMITER]")
     .replace(DELIMITER_LINE_RE, (match) => `[ESCAPED_DELIMITER:${match.slice(0, 24)}]`)
     .replace(SOURCE_ROUTE_DIRECTIVE_RE, "[BLOCKED_SOURCE_ROUTE]");
 
   if (stripUrls) {
-    text = text.replace(MARKDOWN_LINK_RE, "$1").replace(BARE_URL_RE, "[URL_REMOVED]");
+    text = text
+      .replace(MARKDOWN_LINK_RE, "$1")
+      .replace(DANGEROUS_SCHEME_RE, "[URL_REMOVED]")
+      .replace(BARE_URL_RE, "[URL_REMOVED]");
+  } else {
+    text = text.replace(DANGEROUS_SCHEME_RE, "[URL_REMOVED]");
   }
 
   return text.trim();

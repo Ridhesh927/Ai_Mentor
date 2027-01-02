@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from unittest.mock import patch
 from fastapi import BackgroundTasks, HTTPException
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 # Preserve environment state while importing api with dummy configuration.
 _dummy_env = {
@@ -32,14 +34,26 @@ finally:
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
+from cachetools import TTLCache
+from backend import config
+from backend.services import job_tracker
 from backend.services.job_tracker import active_jobs
 
 
 @pytest.fixture(autouse=True)
-def clear_generation_caches():
+def clear_generation_caches(monkeypatch):
     api.generation_cache.clear()
     api.job_status.clear()
     active_jobs.clear()
+
+    async def allow_lesson_rate_limit(request, category="interactive"):
+        return None
+
+    monkeypatch.setitem(
+        api.generate_lesson.__globals__,
+        "enforce_rate_limit",
+        allow_lesson_rate_limit,
+    )
 
     yield
 
@@ -68,7 +82,7 @@ def make_request(**overrides):
 
 
 def generate(req):
-    return api.generate_lesson(req, BackgroundTasks())
+    return asyncio.run(api.generate_lesson(req, BackgroundTasks(), request=None))
 
 
 def test_identical_requests_reuse_cached_job():
@@ -190,10 +204,13 @@ def test_real_generation_failure_clears_cache_and_allows_retry():
 
 def test_force_regeneration_does_not_replace_normal_cache_entry():
     normal = generate(make_request())
-    forced = api.generate_lesson(
-        make_request(),
-        BackgroundTasks(),
-        force=True,
+    forced = asyncio.run(
+        api.generate_lesson(
+            make_request(),
+            BackgroundTasks(),
+            request=None,
+            force=True,
+        )
     )
     cached = generate(make_request())
 
@@ -224,9 +241,131 @@ def test_long_topic_truncates_base_filename_and_cache():
     assert cached_result["filename"] == f"{job_id}.mp4"
 
     # Forced regeneration: also produces truncated filename
-    forced_result = api.generate_lesson(req, BackgroundTasks(), force=True)
+    forced_result = asyncio.run(
+        api.generate_lesson(req, BackgroundTasks(), request=None, force=True)
+    )
     assert forced_result["cached"] is False
     assert forced_result["jobId"] != job_id
     assert forced_result["jobId"].startswith("A" * 81 + "_")
     assert not forced_result["jobId"].startswith("A" * 82)
     assert len(forced_result["jobId"]) == 113
+
+
+def test_compute_cache_key_changes_with_generation_revision(monkeypatch):
+    req = make_request()
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", "1")
+    rev1_default = api.compute_cache_key(req)
+    rev1_repeat = api.compute_cache_key(req)
+    rev1_explicit = api.compute_cache_key(req, revision="1")
+    rev2_explicit = api.compute_cache_key(req, revision="2")
+
+    assert rev1_default == rev1_repeat == rev1_explicit
+    assert rev1_explicit != rev2_explicit
+
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", "2")
+    assert api.compute_cache_key(req) == rev2_explicit
+
+
+@pytest.mark.parametrize("blank_revision", ["", "   ", "\t"])
+def test_compute_cache_key_blank_revision_uses_default(monkeypatch, blank_revision):
+    req = make_request()
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", blank_revision)
+
+    assert api.compute_cache_key(req) == api.compute_cache_key(
+        req,
+        revision=config.DEFAULT_LESSON_CACHE_REVISION,
+    )
+    assert api.compute_cache_key(req, revision=blank_revision) == api.compute_cache_key(
+        req,
+        revision=config.DEFAULT_LESSON_CACHE_REVISION,
+    )
+
+
+def test_revision_change_generates_new_job_then_hits_cache(monkeypatch):
+    req = make_request()
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", "1")
+
+    # Seed an existing entry from revision 1
+    old_job_id = "old_rev1_job"
+    old_cache_key = api.compute_cache_key(req, revision="1")
+    api.generation_cache[old_cache_key] = old_job_id
+    api.job_status.set_active(old_job_id, {"status": "ready"})
+    api.job_status.finish(old_job_id)
+
+    # Confirm revision 1 still hits the seeded entry
+    rev1_hit = generate(req)
+    assert rev1_hit["cached"] is True
+    assert rev1_hit["jobId"] == old_job_id
+
+    # Switch to revision 2: first request misses and queues one new job,
+    # second request hits the revision 2 cache entry.
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", "2")
+    rev2_miss = generate(req)
+    rev2_hit = generate(req)
+
+    assert rev2_miss["cached"] is False
+    assert rev2_miss["jobId"] != old_job_id
+    assert rev2_hit["cached"] is True
+    assert rev2_hit["jobId"] == rev2_miss["jobId"]
+
+    # Existing revision 1 job remains accessible by ID
+    assert api.get_job_status(old_job_id)["status"] == "ready"
+    assert api.generation_cache[old_cache_key] == old_job_id
+
+
+def test_old_revision_cache_entry_expires_normally(monkeypatch):
+    req = make_request()
+    fake_time = [0]
+    test_cache = TTLCache(maxsize=100, ttl=10, timer=lambda: fake_time[0])
+    monkeypatch.setattr(job_tracker, "generation_cache", test_cache)
+    monkeypatch.setattr(api, "generation_cache", test_cache)
+
+    old_job_id = "expiring_rev1_job"
+    old_cache_key = api.compute_cache_key(req, revision="1")
+    test_cache[old_cache_key] = old_job_id
+    api.job_status.set_active(old_job_id, {"status": "ready"})
+    api.job_status.finish(old_job_id)
+
+    monkeypatch.setattr(config, "LESSON_CACHE_REVISION", "2")
+    fake_time[0] = 6
+    new_job = generate(req)
+    assert new_job["cached"] is False
+    new_cache_key = api.compute_cache_key(req, revision="2")
+
+    # Before TTL elapses, both entries are present
+    assert old_cache_key in test_cache
+    assert new_cache_key in test_cache
+
+    # After old entry's TTL elapses, old entry expires normally while the newer
+    # revision entry remains cached and the old job remains accessible by ID.
+    fake_time[0] = 11
+    assert old_cache_key not in test_cache
+    assert new_cache_key in test_cache
+    assert generate(req)["cached"] is True
+    assert api.get_job_status(old_job_id)["status"] == "ready"
+
+
+def test_concurrent_identical_requests_share_one_job():
+    req = make_request()
+    request_count = 8
+    barrier = Barrier(request_count)
+
+    def submit_request(_):
+        barrier.wait(timeout=5)
+        return generate(req)
+
+    with ThreadPoolExecutor(max_workers=request_count) as executor:
+        responses = list(executor.map(submit_request, range(request_count)))
+
+    job_ids = {response["jobId"] for response in responses}
+
+    # All concurrent requests must receive the same job ID.
+    assert len(job_ids) == 1
+
+    # Exactly one request creates the job; all others reuse it.
+    assert sum(not response["cached"] for response in responses) == 1
+    assert sum(response["cached"] for response in responses) == request_count - 1
+
+    # Only one job should be registered as active.
+    assert len(active_jobs) == 1
+    assert next(iter(active_jobs)) == next(iter(job_ids))

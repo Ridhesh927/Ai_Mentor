@@ -7,6 +7,7 @@ import {
   CourseWishlist,
 } from "../models/modelAssociations.js";
 import { sequelize } from "../config/db.js";
+import Payment from "../models/Payment.js";
 import { sendServerError, logServerError, dependencyFailure } from "../utils/apiError.js";
 import { courseDuration } from "../utils/courseDuration.js";
 import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
@@ -307,7 +308,10 @@ const getCourses = async (req, res, next) => {
     if (!catalog.isCatalogRequest) {
       const { rows } = await Course.findAndCountAll({
         where: { status: "published" },
-        order: [["createdAt", "ASC"]],
+        order: [
+          ["createdAt", "ASC"],
+          ["id", "ASC"],
+        ],
         limit: catalog.limit,
         offset: catalog.offset,
       });
@@ -1322,6 +1326,137 @@ const getWishlist = async (req, res, next) => {
 };
 
 /* =========================
+   GET ENROLLMENT HISTORY
+========================= */
+const getEnrollmentHistory = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+    const requestedStatus = String(req.query.status || "").toLowerCase();
+
+    const payments = await Payment.findAll({
+      where: { userId },
+      order: [["createdAt", "DESC"]],
+    });
+
+    const purchasedCourses = Array.isArray(req.user.purchasedCourses)
+      ? req.user.purchasedCourses
+      : [];
+
+    const courseIds = [
+      ...new Set(
+        [
+          ...payments.map((payment) => Number(payment.courseId)),
+          ...purchasedCourses.map((item) => Number(item.courseId)),
+        ].filter(Number.isFinite),
+      ),
+    ];
+
+    const courses = courseIds.length ? await Course.findAll({ where: { id: courseIds } }) : [];
+
+    const courseMap = new Map(
+      courses.map((course) => {
+        const data = course.toJSON ? course.toJSON() : course;
+        return [Number(data.id), data];
+      }),
+    );
+
+    const enrolledIds = new Set(purchasedCourses.map((item) => Number(item.courseId)));
+
+    const history = payments.flatMap((payment) => {
+      const courseId = Number(payment.courseId);
+      const course = courseMap.get(courseId);
+
+      if (!course) return [];
+
+      const paymentStatus = String(payment.status).toLowerCase();
+      let status;
+
+      if (paymentStatus === "failed") {
+        status = "failed";
+      } else if (paymentStatus === "success") {
+        status = enrolledIds.has(courseId) ? "active" : "pending";
+      } else if (["initiated", "processing"].includes(paymentStatus)) {
+        status = "pending";
+      } else {
+        return [];
+      }
+
+      return [
+        {
+          id: payment.id,
+          courseId,
+          courseTitle: course.title || payment.courseTitle,
+          courseImage: course.image || null,
+          status,
+          paymentStatus,
+          amount: payment.amount,
+          currency: payment.currency,
+          gateway: payment.gateway,
+          enrolledAt:
+            purchasedCourses.find((item) => Number(item.courseId) === courseId)?.purchaseDate ||
+            null,
+          createdAt: payment.createdAt,
+          updatedAt: payment.updatedAt,
+        },
+      ];
+    });
+
+    const paidCourseIds = new Set(payments.map((payment) => Number(payment.courseId)));
+
+    purchasedCourses.forEach((item) => {
+      const courseId = Number(item.courseId);
+      const course = courseMap.get(courseId);
+
+      if (!course || Number(course.priceValue || 0) > 0 || paidCourseIds.has(courseId)) {
+        return;
+      }
+
+      history.push({
+        id: `free-${courseId}`,
+        courseId,
+        courseTitle: course.title || item.courseTitle,
+        courseImage: course.image || null,
+        status: "active",
+        paymentStatus: null,
+        amount: 0,
+        currency: course.currency || "INR",
+        gateway: null,
+        enrolledAt: item.purchaseDate || null,
+        createdAt: item.purchaseDate || null,
+        updatedAt: item.purchaseDate || null,
+      });
+    });
+
+    history.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const filteredHistory = ["pending", "active", "failed"].includes(requestedStatus)
+      ? history.filter((item) => item.status === requestedStatus)
+      : history;
+
+    const total = filteredHistory.length;
+    const offset = (page - 1) * limit;
+    const items = filteredHistory.slice(offset, offset + limit);
+
+    return res.json({
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    log.error({ err: error, requestId: req.id }, "Enrollment history error");
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch enrollment history.",
+    });
+  }
+};
+/* =========================
    EXPORTS
 ========================= */
 export {
@@ -1331,6 +1466,7 @@ export {
   getCourseAndLessonTitles,
   getStatsCards,
   getMyCourses,
+  getEnrollmentHistory,
   addCourse,
   deleteCourse,
   updateLessonVideo,

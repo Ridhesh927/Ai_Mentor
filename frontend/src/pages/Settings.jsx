@@ -33,6 +33,12 @@ import { useTheme } from "../context/ThemeContext";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n/index.js";
+import {
+  SUPPORTED_LOCALES,
+  readStoredLocale,
+  resolvePreferredLocale,
+  resolveSupportedLocale,
+} from "../i18n/locales/supportedLocales.js";
 import FloatingAssistant from "../components/common/FloatingAssistant.jsx";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 import Modal from "../components/common/Modal";
@@ -41,6 +47,8 @@ import API_BASE_URL, {
   getLatestAccountDataExport,
   getAccountDataExportStatus,
   downloadAccountDataExport,
+  getUserSettings,
+  updateUserSettings,
 } from "../lib/api";
 import { getErrorMessage } from "../lib/errorHandling.js";
 
@@ -252,6 +260,7 @@ export default function Settings() {
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState(null);
   const [avatarRemoving, setAvatarRemoving] = useState(false);
+  const [avatarUploadProgress, setAvatarUploadProgress] = useState(0);
   const [activeSetting, setActiveSetting] = useState("profile");
   const { user, updateUser, fetchUserProfile, logout } = useAuth();
   const navigate = useNavigate();
@@ -267,6 +276,10 @@ export default function Settings() {
     email: "",
     bio: "",
   });
+  const initialLanguage = resolvePreferredLocale({
+    serverLocale: user?.settings?.appearance?.language,
+    storedLocale: readStoredLocale() || i18n.resolvedLanguage || i18n.language,
+  });
   const [settingsData, setSettingsData] = useState({
     notifications: {
       emailNotifications: true,
@@ -275,8 +288,9 @@ export default function Settings() {
       discussionReplies: true,
     },
     security: { twoFactorAuth: false, loginAlerts: true },
-    appearance: { theme: "light", language: "en" },
+    appearance: { theme: "light", language: initialLanguage },
   });
+  const [savedLanguage, setSavedLanguage] = useState(initialLanguage);
 
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
@@ -485,7 +499,25 @@ export default function Settings() {
   };
 
   const handleInputChange = (field, value) => setFormData((prev) => ({ ...prev, [field]: value }));
+  const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+  const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
+  const handleAvatarSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
+      toast.error("Only JPEG, PNG, and WebP images are allowed.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.error("Avatar file size must not exceed 2MB.");
+      e.target.value = "";
+      return;
+    }
+    setAvatarFile(file);
+    setAvatarUploadProgress(0);
+  };
   const handleRemoveAvatar = async () => {
     if (!user?.avatar_url || avatarRemoving) return;
     const confirmed = window.confirm(
@@ -676,16 +708,36 @@ export default function Settings() {
         return;
       }
       try {
-        const token = localStorage.getItem("token");
-        const { data } = await axios.get("/api/users/settings", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const data = await getUserSettings();
         const notifications = data?.notifications
           ? JSON.parse(JSON.stringify(data.notifications))
           : null;
-        setSettingsData(data);
+        const resolvedLanguage = resolvePreferredLocale({
+          serverLocale: data?.appearance?.language,
+          storedLocale: readStoredLocale() || i18n.resolvedLanguage || i18n.language,
+        });
+        setSettingsData((prev) => ({
+          ...prev,
+          ...(data || {}),
+          notifications: {
+            ...prev.notifications,
+            ...(data?.notifications || {}),
+          },
+          security: {
+            ...prev.security,
+            ...(data?.security || {}),
+          },
+          appearance: {
+            ...prev.appearance,
+            ...(data?.appearance || {}),
+            language: resolvedLanguage,
+          },
+        }));
         setOriginalNotifications(notifications);
-        if (data?.appearance?.language) i18n.changeLanguage(data.appearance.language);
+        setSavedLanguage(resolvedLanguage);
+        if (i18n.resolvedLanguage !== resolvedLanguage || i18n.language !== resolvedLanguage) {
+          await i18n.changeLanguage(resolvedLanguage);
+        }
       } catch (err) {
         console.error("Failed to fetch notification settings:", err);
       } finally {
@@ -784,9 +836,9 @@ export default function Settings() {
                     <input
                       type="file"
                       aria-label="Upload profile photo"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       className="sr-only"
-                      onChange={(e) => setAvatarFile(e.target.files[0])}
+                      onChange={handleAvatarSelect}
                     />
                   </label>
                   {user?.avatar_url && !avatarPreviewUrl && (
@@ -802,6 +854,20 @@ export default function Settings() {
                     </button>
                   )}
                 </div>
+                <p className="text-center text-xs text-muted">JPG, PNG, or WebP · Max 2 MB</p>
+                {avatarUploadProgress > 0 && avatarUploadProgress < 100 && (
+                  <div className="mt-2 w-32" aria-label="Avatar upload progress">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
+                      <div
+                        className="h-full bg-[#3867D6] transition-all"
+                        style={{ width: `${avatarUploadProgress}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-center text-[11px] text-muted">
+                      Uploading {avatarUploadProgress}%
+                    </p>
+                  </div>
+                )}
                 <h2 className="text-[18px] font-semibold text-main font-sans mb-0.5 text-center">
                   {formData.firstName} {formData.lastName}
                 </h2>
@@ -1558,83 +1624,110 @@ export default function Settings() {
     </div>
   );
 
-  const LanguagePanel = (scope) => (
-    <div className="w-full">
-      <div className="hidden lg:block mb-8">
-        <h1 className="text-2xl font-extrabold tracking-tight text-main mb-2">
-          {t("settings.language.title")}
-        </h1>
-        <p className="max-w-2xl text-sm leading-6 text-muted">{t("settings.language.subtitle")}</p>
-      </div>
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 md:p-8">
-        <div className="p-5 sm:p-6">
-          <div>
-            <label
-              htmlFor={scope + "-settings-language"}
-              className="mb-1 text-lg font-extrabold tracking-tight text-main"
-            >
-              {t("settings.language.interface_language")}
-            </label>
-            <select
-              id={scope + "-settings-language"}
-              value={settingsData.appearance.language}
-              onChange={(e) =>
+  const LanguagePanel = (scope) => {
+    const selectedLanguage = resolveSupportedLocale(settingsData.appearance.language);
+
+    return (
+      <div className="w-full">
+        <div className="hidden lg:block mb-8">
+          <h1 className="text-2xl font-extrabold tracking-tight text-main mb-2">
+            {t("settings.language.title")}
+          </h1>
+          <p className="max-w-2xl text-sm leading-6 text-muted">
+            {t("settings.language.subtitle")}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 md:p-8">
+          <div className="p-5 sm:p-6">
+            <div>
+              <label
+                htmlFor={scope + "-settings-language"}
+                className="mb-1 block text-lg font-extrabold tracking-tight text-main"
+              >
+                {t("settings.language.interface_language")}
+              </label>
+              <select
+                id={scope + "-settings-language"}
+                value={selectedLanguage}
+                onChange={(e) => {
+                  const nextLocale = resolveSupportedLocale(e.target.value);
+                  setSettingsData((prev) => ({
+                    ...prev,
+                    appearance: { ...prev.appearance, language: nextLocale },
+                  }));
+                }}
+                className="w-full h-[50px] px-4 rounded-xl border border-border text-[16px] font-sans focus:ring-2 focus:ring-primary focus:border-[#3867D6] bg-input text-main"
+              >
+                {SUPPORTED_LOCALES.map((locale) => (
+                  <option key={locale.code} value={locale.code}>
+                    {locale.nativeLabel === locale.label
+                      ? locale.label
+                      : `${locale.label} (${locale.nativeLabel})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 sm:gap-4 pt-6 border-t border-border mt-6">
+            <button
+              type="button"
+              onClick={() =>
                 setSettingsData((prev) => ({
                   ...prev,
-                  appearance: { ...prev.appearance, language: e.target.value },
+                  appearance: { ...prev.appearance, language: savedLanguage },
                 }))
               }
-              className="w-full h-[50px] px-4 rounded-xl border border-border text-[16px] font-sans focus:ring-2 focus:ring-primary focus:border-[#3867D6] bg-input text-main"
+              className="h-[50px] px-6 rounded-xl border border-border bg-card text-main text-[16px] font-medium font-sans hover:bg-canvas-alt"
             >
-              <option value="en">English</option>
-              <option value="es">Spanish</option>
-              <option value="zh">Chinese (Mandarin)</option>
-              <option value="hi">Hindi</option>
-              <option value="ar">Arabic</option>
-              <option value="pt">Portuguese</option>
-              <option value="fr">French</option>
-              <option value="ru">Russian</option>
-              <option value="ja">Japanese</option>
-              <option value="de">German</option>
-            </select>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const nextLanguage = resolveSupportedLocale(settingsData.appearance.language);
+                setLoading(true);
+                try {
+                  const response = await updateUserSettings({
+                    appearance: { language: nextLanguage },
+                  });
+                  const serverLanguage = response?.settings?.appearance?.language;
+                  const activeLanguage =
+                    serverLanguage && serverLanguage === nextLanguage
+                      ? resolveSupportedLocale(serverLanguage)
+                      : nextLanguage;
+
+                  await i18n.changeLanguage(activeLanguage);
+                  setSettingsData((prev) => ({
+                    ...prev,
+                    appearance: { ...prev.appearance, language: activeLanguage },
+                  }));
+                  setSavedLanguage(activeLanguage);
+                  updateUser({
+                    settings: {
+                      ...user?.settings,
+                      appearance: {
+                        ...user?.settings?.appearance,
+                        language: activeLanguage,
+                      },
+                    },
+                  });
+                  toast.success(i18n.t("settings.language.updated"));
+                } catch (err) {
+                  toast.error(getErrorMessage(err, "Failed to update settings. Please try again."));
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+              className="h-11 rounded-xl bg-[#3867D6] px-5 hover:bg-[#315BC0] text-white text-[16px] font-medium font-sans hover:opacity-90 disabled:opacity-50"
+            >
+              {loading ? t("common.saving") : t("common.save_changes")}
+            </button>
           </div>
         </div>
-        <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 sm:gap-4 pt-6 border-t border-border mt-6">
-          <button
-            type="button"
-            className="h-[50px] px-6 rounded-xl border border-border bg-card text-main text-[16px] font-medium font-sans hover:bg-canvas-alt"
-          >
-            {t("common.cancel")}
-          </button>
-          <button
-            onClick={async () => {
-              setLoading(true);
-              try {
-                const token = localStorage.getItem("token");
-                await axios.put(
-                  "/api/users/settings",
-                  {
-                    appearance: { language: settingsData.appearance.language },
-                  },
-                  { headers: { Authorization: `Bearer ${token}` } },
-                );
-                i18n.changeLanguage(settingsData.appearance.language);
-                toast.success("Language settings updated successfully!");
-              } catch {
-                toast.error("Failed to update settings. Please try again.");
-              } finally {
-                setLoading(false);
-              }
-            }}
-            disabled={loading}
-            className="h-11 rounded-xl bg-[#3867D6] px-5 hover:bg-[#315BC0] text-white text-[16px] font-medium font-sans hover:opacity-90 disabled:opacity-50"
-          >
-            {loading ? t("common.saving") : t("common.save_changes")}
-          </button>
-        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const ContactPanel = (scope) => (
     <div className="max-w-[896px]">
