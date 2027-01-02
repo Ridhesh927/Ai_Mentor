@@ -2,6 +2,7 @@ import { Course, AdminNotification, Module, Lesson, User } from "../models/index
 import { Op, Sequelize } from "sequelize";
 import { generateCourseSyllabus } from "./syllabusController.js";
 import { sendServerError } from "../utils/apiError.js";
+import { parseCoursePrice } from "../utils/coursePrice.js";
 import { changeCourseStatus, CourseStateError } from "../services/courseStateService.js";
 
 /**
@@ -80,8 +81,24 @@ export const createCourse = async (req, res) => {
     const { title, priceValue, currency } = req.body ?? {};
     const category = req.body?.category;
 
-    if (!title) {
+    if (title === undefined || title === null) {
       return res.status(400).json({ success: false, message: "Title is required" });
+    }
+
+    if (typeof title !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Title must be a valid string",
+      });
+    }
+
+    const trimmedTitle = title.trim();
+
+    if (!trimmedTitle) {
+      return res.status(400).json({
+        success: false,
+        message: "Title is required",
+      });
     }
 
     if (typeof category !== "string") {
@@ -107,10 +124,18 @@ export const createCourse = async (req, res) => {
       });
     }
 
+    const parsedPrice = parseCoursePrice(priceValue);
+    if (!parsedPrice.ok) {
+      return res.status(400).json({
+        success: false,
+        message: parsedPrice.message,
+      });
+    }
+
     const course = await Course.create({
-      title,
+      title: trimmedTitle,
       category: trimmedCategory,
-      priceValue: parseFloat(priceValue) || 0,
+      priceValue: parsedPrice.value,
       currency: currency || "INR",
       status: "published",
     });

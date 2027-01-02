@@ -162,6 +162,7 @@ RAG_SIMILARITY_THRESHOLD = float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.7") or
 RAG_CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "1000") or "1000")
 RAG_CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "200") or "200")
 RAG_MAX_CONTEXT_SIZE = int(os.getenv("RAG_MAX_CONTEXT_SIZE", "4000") or "4000")
+RAG_MAX_CONTEXT_CHARS = int(os.getenv("RAG_MAX_CONTEXT_CHARS", str(RAG_MAX_CONTEXT_SIZE)))
 RAG_MAX_UPLOAD_BYTES = int(os.getenv("RAG_MAX_UPLOAD_BYTES", "10485760") or "10485760")
 
 # PDF extraction safety limits
@@ -231,5 +232,7 @@ def validate_config():
 
         if RAG_MAX_CONTEXT_SIZE <= 0:
             raise ValueError("RAG_MAX_CONTEXT_SIZE must be greater than 0")
+        if RAG_MAX_CONTEXT_CHARS <= 0:
+            raise ValueError("RAG_MAX_CONTEXT_CHARS must be greater than 0")
         if RAG_MAX_UPLOAD_BYTES <= 0:
             raise ValueError("RAG_MAX_UPLOAD_BYTES must be greater than 0")

@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from unittest.mock import patch
 from fastapi import BackgroundTasks, HTTPException
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 # Preserve environment state while importing api with dummy configuration.
 _dummy_env = {
@@ -34,7 +36,6 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 from cachetools import TTLCache
 from backend import config
-from backend.api.v1.endpoints import lessons as lessons_endpoint
 from backend.services import job_tracker
 from backend.services.job_tracker import active_jobs
 
@@ -317,7 +318,6 @@ def test_old_revision_cache_entry_expires_normally(monkeypatch):
     fake_time = [0]
     test_cache = TTLCache(maxsize=100, ttl=10, timer=lambda: fake_time[0])
     monkeypatch.setattr(job_tracker, "generation_cache", test_cache)
-    monkeypatch.setattr(lessons_endpoint, "generation_cache", test_cache)
     monkeypatch.setattr(api, "generation_cache", test_cache)
 
     old_job_id = "expiring_rev1_job"
@@ -343,3 +343,29 @@ def test_old_revision_cache_entry_expires_normally(monkeypatch):
     assert new_cache_key in test_cache
     assert generate(req)["cached"] is True
     assert api.get_job_status(old_job_id)["status"] == "ready"
+
+
+def test_concurrent_identical_requests_share_one_job():
+    req = make_request()
+    request_count = 8
+    barrier = Barrier(request_count)
+
+    def submit_request(_):
+        barrier.wait(timeout=5)
+        return generate(req)
+
+    with ThreadPoolExecutor(max_workers=request_count) as executor:
+        responses = list(executor.map(submit_request, range(request_count)))
+
+    job_ids = {response["jobId"] for response in responses}
+
+    # All concurrent requests must receive the same job ID.
+    assert len(job_ids) == 1
+
+    # Exactly one request creates the job; all others reuse it.
+    assert sum(not response["cached"] for response in responses) == 1
+    assert sum(response["cached"] for response in responses) == request_count - 1
+
+    # Only one job should be registered as active.
+    assert len(active_jobs) == 1
+    assert next(iter(active_jobs)) == next(iter(job_ids))

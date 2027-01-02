@@ -29,6 +29,9 @@ jobs:
       - name: Test development scripts
         run: node --test scripts/*.test.cjs
 
+      - name: Test course-chunk prompt-injection guards
+        run: node --test chunkGuard.test.mjs
+
       - name: Run Prettier check
         run: npm run format:check
 

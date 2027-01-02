@@ -4,6 +4,7 @@ import {
   fetchAllSavedCourseIds,
   fetchCourseCatalog,
   fetchMyCourseCatalog,
+  fetchEnrollmentHistory,
   removeCourseFromWishlist,
 } from "../lib/api";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -249,6 +250,17 @@ const CoursesPage = () => {
   const [savedCourseIds, setSavedCourseIds] = useState([]);
   const [savingCourseIds, setSavingCourseIds] = useState([]);
   const [myCourses, setMyCourses] = useState([]);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPagination, setHistoryPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [catalogFetching, setCatalogFetching] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -389,6 +401,12 @@ const CoursesPage = () => {
   };
 
   useEffect(() => {
+    if (activeTab === "history") {
+      setLoading(false);
+      setCatalogFetching(false);
+      return undefined;
+    }
+
     if (!user) return undefined;
     loadMyCoursesSummary();
     const handleRefresh = () => {
@@ -397,7 +415,7 @@ const CoursesPage = () => {
     };
     window.addEventListener("refreshCourses", handleRefresh);
     return () => window.removeEventListener("refreshCourses", handleRefresh);
-  }, [user, loadMyCoursesSummary]);
+  }, [activeTab, user, loadMyCoursesSummary]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -449,6 +467,52 @@ const CoursesPage = () => {
       controller.abort();
     };
   }, [user, activeTab, debouncedQuery, filters, sort, page, limit, reloadNonce]);
+  useEffect(() => {
+    if (activeTab !== "history" || !user) return undefined;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const loadEnrollmentHistory = async () => {
+      setHistoryLoading(true);
+      setHistoryError("");
+
+      try {
+        const result = await fetchEnrollmentHistory(
+          {
+            page: historyPage,
+            limit: 10,
+            ...(historyStatus !== "all" ? { status: historyStatus } : {}),
+          },
+          { signal: controller.signal },
+        );
+
+        if (cancelled) return;
+
+        setHistoryItems(result.items || []);
+        setHistoryPagination(
+          result.pagination || {
+            page: historyPage,
+            limit: 10,
+            total: 0,
+            totalPages: 0,
+          },
+        );
+      } catch (error) {
+        if (cancelled || error?.name === "AbortError") return;
+        setHistoryError(error?.message || "Enrollment history could not be loaded.");
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
+      }
+    };
+
+    loadEnrollmentHistory();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeTab, user, historyPage, historyStatus]);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -730,6 +794,13 @@ const CoursesPage = () => {
                     >
                       Explore
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange("history")}
+                      className={`flex-1 rounded-lg px-4 py-2 text-sm font-bold transition lg:flex-none ${activeTab === "history" ? "bg-card text-[#3867D6] shadow-sm" : "text-muted hover:text-main"}`}
+                    >
+                      Enrollment History
+                    </button>
                   </div>
 
                   <div className="relative min-w-0 flex-1 lg:max-w-lg">
@@ -947,40 +1018,48 @@ const CoursesPage = () => {
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-2xl font-extrabold text-main">
-                {activeTab === "my-courses" ? "Continue learning" : "Explore Courses"}
+                {activeTab === "history"
+                  ? "Enrollment History"
+                  : activeTab === "my-courses"
+                    ? "Continue learning"
+                    : "Explore Courses"}
               </h2>
               <p className="mt-1 text-sm text-muted">
-                {activeTab === "my-courses"
-                  ? "Pick up where you left off."
-                  : "Discover courses that match your next goal."}
+                {activeTab === "history"
+                  ? "Track your course payments and enrollment status."
+                  : activeTab === "my-courses"
+                    ? "Pick up where you left off."
+                    : "Discover courses that match your next goal."}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <label htmlFor="course-catalog-sort" className="text-xs font-bold text-muted">
-                  Sort
-                </label>
-                <select
-                  id="course-catalog-sort"
-                  aria-label="Sort courses"
-                  value={sort}
-                  onChange={(event) => {
-                    setSort(event.target.value);
-                    setPage(1);
-                  }}
-                  className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-main outline-none transition focus:border-[#3867D6] focus:ring-2 focus:ring-[#3867D6]/20"
-                >
-                  {COURSE_SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+            {activeTab !== "history" && (
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="course-catalog-sort" className="text-xs font-bold text-muted">
+                    Sort
+                  </label>
+                  <select
+                    id="course-catalog-sort"
+                    aria-label="Sort courses"
+                    value={sort}
+                    onChange={(event) => {
+                      setSort(event.target.value);
+                      setPage(1);
+                    }}
+                    className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-main outline-none transition focus:border-[#3867D6] focus:ring-2 focus:ring-[#3867D6]/20"
+                  >
+                    {COURSE_SORT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <span className="text-sm font-semibold text-muted tabular-nums">
+                  {pagination.total} result{pagination.total === 1 ? "" : "s"}
+                </span>
               </div>
-              <span className="text-sm font-semibold text-muted tabular-nums">
-                {pagination.total} result{pagination.total === 1 ? "" : "s"}
-              </span>
-            </div>
+            )}
           </div>
 
           {hasActiveControls && (
@@ -1062,229 +1141,359 @@ const CoursesPage = () => {
               </button>
             </div>
           )}
-
-          {catalogFetching && (
-            <p role="status" aria-live="polite" className="mb-4 text-xs font-semibold text-muted">
-              Updating course results...
-            </p>
-          )}
-
-          {catalogError ? (
-            <div
-              role="alert"
-              className="flex flex-col items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/5 px-6 py-12 text-center"
-            >
-              <AlertTriangle className="h-8 w-8 text-red-500" aria-hidden="true" />
-              <h3 className="mt-3 text-lg font-extrabold text-main">
-                Could not load course catalog
-              </h3>
-              <p className="mt-1 max-w-md text-sm text-muted">{catalogError}</p>
-              <button
-                type="button"
-                onClick={() => setReloadNonce((n) => n + 1)}
-                className={`${BLUE_BUTTON} mt-5`}
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Retry
-              </button>
-            </div>
-          ) : displayedCourses.length === 0 ? (
-            <div className="col-span-full flex w-full justify-center px-3 py-10 sm:px-6 sm:py-14">
-              <div className="flex w-full max-w-2xl flex-col items-center rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center shadow-sm sm:px-10 sm:py-10">
-                {myCourses.length === 0 && activeTab === "my-courses" ? (
-                  <>
-                    <svg
-                      viewBox="0 0 240 180"
-                      className="mb-5 h-36 w-48 sm:h-44 sm:w-56"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      role="img"
-                      aria-label="Books and graduation cap"
-                    >
-                      <path
-                        d="M48 132L120 153L192 132"
-                        stroke="#CBD5E1"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M58 92L109 78V132L58 145Z"
-                        fill="#60A5FA"
-                        stroke="#2563EB"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M109 78L157 92V145L109 132Z"
-                        fill="#2563EB"
-                        stroke="#1D4ED8"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M69 102L98 94M69 113L98 105M69 124L98 116"
-                        stroke="white"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M119 91L146 99M119 103L146 111M119 115L146 123"
-                        stroke="#DBEAFE"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                      <path d="M83 67L126 53L171 68L128 84Z" fill="#1E3A8A" />
-                      <path d="M128 84V95" stroke="#1E3A8A" strokeWidth="4" strokeLinecap="round" />
-                      <path d="M171 68V87" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
-                      <circle cx="171" cy="91" r="4" fill="#F59E0B" />
-                      <path d="M42 65L46 75L56 79L46 83L42 93L38 83L28 79L38 75Z" fill="#FBBF24" />
-                      <path
-                        d="M190 42L193 50L201 53L193 56L190 64L187 56L179 53L187 50Z"
-                        fill="#FBBF24"
-                      />
-                      <path
-                        d="M202 102L205 109L212 112L205 115L202 122L199 115L192 112L199 109Z"
-                        fill="#93C5FD"
-                      />
-                      <circle cx="63" cy="49" r="3" fill="#60A5FA" />
-                      <circle cx="182" cy="79" r="3" fill="#60A5FA" />
-                    </svg>
-                    <h3 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                      You haven't enrolled in any courses yet.
-                    </h3>
-                    <p className="mt-3 max-w-lg text-sm leading-6 text-slate-500 sm:text-base">
-                      Explore our wide range of courses and start your learning journey today.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("explore")}
-                      className="mt-6 inline-flex items-center justify-center rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                    >
-                      Browse Courses →
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="grid h-14 w-14 place-items-center rounded-2xl bg-blue-500/10 text-[#3867D6]">
-                      <Filter className="h-6 w-6" />
-                    </span>
-                    <h3 className="mt-5 text-lg font-extrabold text-main">
-                      No courses match these controls
-                    </h3>
-                    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
-                      Try clearing the search or resetting filters.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={clearAllControls}
-                      className={`${BLUE_BUTTON} mt-6`}
-                    >
-                      Clear controls
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div
-              className={
-                activeTab === "my-courses"
-                  ? "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
-                  : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),420px))] gap-5"
-              }
-            >
-              {displayedCourses.map((course) => {
-                const enrolled =
-                  activeTab === "my-courses" ||
-                  myCourses.some((item) => courseIdMatches(item, course.id)) ||
-                  user?.purchasedCourses?.some((item) => courseIdMatches(item, course.id));
-                const purchased = user?.purchasedCourses?.find((item) =>
-                  courseIdMatches(item, course.id),
-                );
-                const started =
-                  purchased?.progress?.completedLessons?.length > 0 ||
-                  purchased?.progress?.currentLesson != null;
-                return activeTab === "my-courses" ? (
-                  <CourseCard key={course.id} course={course} progress={purchased?.progress} />
-                ) : (
-                  <ExploreCourseCard
-                    key={course.id}
-                    course={course}
-                    enrolled={enrolled}
-                    progress={purchased?.progress}
-                    actionLabel={
-                      enrolled
-                        ? started
-                          ? "Continue Learning"
-                          : "Start Learning"
-                        : "View enrollment"
-                    }
-                    isSaved={savedCourseIds.includes(String(course.id))}
-                    onToggleSave={handleToggleSave}
-                    isSaving={savingCourseIds.includes(String(course.id))}
-                    onAction={() => {
-                      if (enrolled) {
-                        navigate(`/learning/${course.id}`);
-                      } else {
-                        setPaymentIdempotencyKey(crypto.randomUUID());
-                        setSelectedCourse(course);
-                        setShowEnrollPopup(true);
-                      }
+          {activeTab === "history" && (
+            <div className="mb-6">
+              <div className="mb-4 flex flex-wrap gap-2">
+                {["all", "pending", "active", "failed"].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => {
+                      setHistoryStatus(status);
+                      setHistoryPage(1);
                     }}
-                  />
-                );
-              })}
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold capitalize transition ${
+                      historyStatus === status
+                        ? "bg-[#3867D6] text-white"
+                        : "border border-border bg-card text-muted hover:text-main"
+                    }`}
+                  >
+                    {status === "all" ? "All" : status}
+                  </button>
+                ))}
+              </div>
+
+              {historyLoading ? (
+                <p className="py-10 text-center text-sm text-muted">
+                  Loading enrollment history...
+                </p>
+              ) : historyError ? (
+                <p role="alert" className="py-10 text-center text-sm text-red-500">
+                  {historyError}
+                </p>
+              ) : historyItems.length === 0 ? (
+                <div className="rounded-xl border border-border bg-card px-5 py-12 text-center">
+                  <h3 className="text-lg font-bold text-main">No enrollment history found</h3>
+                  <p className="mt-2 text-sm text-muted">
+                    Your course enrollment and payment records will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {historyItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <h3 className="font-bold text-main">{item.courseTitle}</h3>
+                        <p className="mt-1 text-xs text-muted">
+                          {item.createdAt
+                            ? new Date(item.createdAt).toLocaleDateString()
+                            : "Date unavailable"}
+                        </p>
+                        <p className="mt-1 text-sm text-muted">
+                          {(item.currency || "INR").toUpperCase()}{" "}
+                          {(Number(item.amount || 0) / 100).toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </p>
+                        <span
+                          className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                            item.status === "active"
+                              ? "bg-green-500/10 text-green-600"
+                              : item.status === "pending"
+                                ? "bg-amber-500/10 text-amber-600"
+                                : "bg-red-500/10 text-red-600"
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+
+                      {item.status === "active" && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/learning/${item.courseId}`)}
+                          className={`${BLUE_BUTTON} shrink-0`}
+                        >
+                          Continue Learning
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!historyLoading && !historyError && historyPagination.totalPages > 1 && (
+                <div className="mt-6 flex items-center justify-between">
+                  <button
+                    type="button"
+                    disabled={historyPage <= 1}
+                    onClick={() => setHistoryPage((page) => page - 1)}
+                    className="rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span className="text-sm text-muted">
+                    Page {historyPagination.page} of {historyPagination.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={historyPage >= historyPagination.totalPages}
+                    onClick={() => setHistoryPage((page) => page + 1)}
+                    className="rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
             </div>
           )}
+          {activeTab !== "history" && (
+            <>
+              {catalogFetching && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="mb-4 text-xs font-semibold text-muted"
+                >
+                  Updating course results...
+                </p>
+              )}
 
-          {!catalogError && pagination.totalPages > 1 && (
-            <nav
-              aria-label="Course catalog pagination"
-              className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6"
-            >
-              <p className="text-xs font-semibold text-muted tabular-nums">
-                Page {pagination.page} of {pagination.totalPages} · {pagination.total} course
-                {pagination.total === 1 ? "" : "s"}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={!pagination.hasPrevPage || catalogFetching}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
+              {catalogError ? (
+                <div
+                  role="alert"
+                  className="flex flex-col items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/5 px-6 py-12 text-center"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Previous
-                </button>
-                {pageNumbers.map((pageNum) => {
-                  const isCurrent = pageNum === pagination.page;
-                  return (
+                  <AlertTriangle className="h-8 w-8 text-red-500" aria-hidden="true" />
+                  <h3 className="mt-3 text-lg font-extrabold text-main">
+                    Could not load course catalog
+                  </h3>
+                  <p className="mt-1 max-w-md text-sm text-muted">{catalogError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                    className={`${BLUE_BUTTON} mt-5`}
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    Retry
+                  </button>
+                </div>
+              ) : displayedCourses.length === 0 ? (
+                <div className="col-span-full flex w-full justify-center px-3 py-10 sm:px-6 sm:py-14">
+                  <div className="flex w-full max-w-2xl flex-col items-center rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center shadow-sm sm:px-10 sm:py-10">
+                    {myCourses.length === 0 && activeTab === "my-courses" ? (
+                      <>
+                        <svg
+                          viewBox="0 0 240 180"
+                          className="mb-5 h-36 w-48 sm:h-44 sm:w-56"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                          role="img"
+                          aria-label="Books and graduation cap"
+                        >
+                          <path
+                            d="M48 132L120 153L192 132"
+                            stroke="#CBD5E1"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M58 92L109 78V132L58 145Z"
+                            fill="#60A5FA"
+                            stroke="#2563EB"
+                            strokeWidth="2"
+                          />
+                          <path
+                            d="M109 78L157 92V145L109 132Z"
+                            fill="#2563EB"
+                            stroke="#1D4ED8"
+                            strokeWidth="2"
+                          />
+                          <path
+                            d="M69 102L98 94M69 113L98 105M69 124L98 116"
+                            stroke="white"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M119 91L146 99M119 103L146 111M119 115L146 123"
+                            stroke="#DBEAFE"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path d="M83 67L126 53L171 68L128 84Z" fill="#1E3A8A" />
+                          <path
+                            d="M128 84V95"
+                            stroke="#1E3A8A"
+                            strokeWidth="4"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M171 68V87"
+                            stroke="#F59E0B"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <circle cx="171" cy="91" r="4" fill="#F59E0B" />
+                          <path
+                            d="M42 65L46 75L56 79L46 83L42 93L38 83L28 79L38 75Z"
+                            fill="#FBBF24"
+                          />
+                          <path
+                            d="M190 42L193 50L201 53L193 56L190 64L187 56L179 53L187 50Z"
+                            fill="#FBBF24"
+                          />
+                          <path
+                            d="M202 102L205 109L212 112L205 115L202 122L199 115L192 112L199 109Z"
+                            fill="#93C5FD"
+                          />
+                          <circle cx="63" cy="49" r="3" fill="#60A5FA" />
+                          <circle cx="182" cy="79" r="3" fill="#60A5FA" />
+                        </svg>
+                        <h3 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                          You haven't enrolled in any courses yet.
+                        </h3>
+                        <p className="mt-3 max-w-lg text-sm leading-6 text-slate-500 sm:text-base">
+                          Explore our wide range of courses and start your learning journey today.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("explore")}
+                          className="mt-6 inline-flex items-center justify-center rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                        >
+                          Browse Courses →
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-blue-500/10 text-[#3867D6]">
+                          <Filter className="h-6 w-6" />
+                        </span>
+                        <h3 className="mt-5 text-lg font-extrabold text-main">
+                          No courses match these controls
+                        </h3>
+                        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
+                          Try clearing the search or resetting filters.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={clearAllControls}
+                          className={`${BLUE_BUTTON} mt-6`}
+                        >
+                          Clear controls
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={
+                    activeTab === "my-courses"
+                      ? "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+                      : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),420px))] gap-5"
+                  }
+                >
+                  {displayedCourses.map((course) => {
+                    const enrolled =
+                      activeTab === "my-courses" ||
+                      myCourses.some((item) => courseIdMatches(item, course.id)) ||
+                      user?.purchasedCourses?.some((item) => courseIdMatches(item, course.id));
+                    const purchased = user?.purchasedCourses?.find((item) =>
+                      courseIdMatches(item, course.id),
+                    );
+                    const started =
+                      purchased?.progress?.completedLessons?.length > 0 ||
+                      purchased?.progress?.currentLesson != null;
+                    return activeTab === "my-courses" ? (
+                      <CourseCard key={course.id} course={course} progress={purchased?.progress} />
+                    ) : (
+                      <ExploreCourseCard
+                        key={course.id}
+                        course={course}
+                        enrolled={enrolled}
+                        progress={purchased?.progress}
+                        actionLabel={
+                          enrolled
+                            ? started
+                              ? "Continue Learning"
+                              : "Start Learning"
+                            : "View enrollment"
+                        }
+                        isSaved={savedCourseIds.includes(String(course.id))}
+                        onToggleSave={handleToggleSave}
+                        isSaving={savingCourseIds.includes(String(course.id))}
+                        onAction={() => {
+                          if (enrolled) {
+                            navigate(`/learning/${course.id}`);
+                          } else {
+                            setPaymentIdempotencyKey(crypto.randomUUID());
+                            setSelectedCourse(course);
+                            setShowEnrollPopup(true);
+                          }
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
+              {!catalogError && pagination.totalPages > 1 && (
+                <nav
+                  aria-label="Course catalog pagination"
+                  className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6"
+                >
+                  <p className="text-xs font-semibold text-muted tabular-nums">
+                    Page {pagination.page} of {pagination.totalPages} · {pagination.total} course
+                    {pagination.total === 1 ? "" : "s"}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
-                      key={pageNum}
                       type="button"
-                      onClick={() => setPage(pageNum)}
-                      disabled={catalogFetching}
-                      aria-current={isCurrent ? "page" : undefined}
-                      aria-label={`Page ${pageNum}`}
-                      className={`h-8 min-w-8 rounded-lg border px-2.5 text-xs font-bold tabular-nums transition ${
-                        isCurrent
-                          ? "border-[#3867D6] bg-[#3867D6] text-white"
-                          : "border-border bg-card text-main hover:border-[#3867D6]/50"
-                      }`}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={!pagination.hasPrevPage || catalogFetching}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      {pageNum}
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Previous
                     </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={!pagination.hasNextPage || catalogFetching}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </nav>
+                    {pageNumbers.map((pageNum) => {
+                      const isCurrent = pageNum === pagination.page;
+                      return (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => setPage(pageNum)}
+                          disabled={catalogFetching}
+                          aria-current={isCurrent ? "page" : undefined}
+                          aria-label={`Page ${pageNum}`}
+                          className={`h-8 min-w-8 rounded-lg border px-2.5 text-xs font-bold tabular-nums transition ${
+                            isCurrent
+                              ? "border-[#3867D6] bg-[#3867D6] text-white"
+                              : "border-border bg-card text-main hover:border-[#3867D6]/50"
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => p + 1)}
+                      disabled={!pagination.hasNextPage || catalogFetching}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-main transition hover:border-[#3867D6]/50 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </nav>
+              )}
+            </>
           )}
         </section>
 
